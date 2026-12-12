@@ -553,6 +553,60 @@ ANIMALS.push(
 );
 
 /* ==================================================================
+   JUL – blyerts, med lite färg på kulor och knappar
+   Extra stegtyp: { color: [{ d, fill }] }  färgad yta med kornig struktur
+   ================================================================== */
+
+// En grannivå: öppna sidor + vågig underkant
+function treeTier(ty, by, hw, prevHw, scallops, apex) {
+  const L = 250 - hw, R = 250 + hw;
+  let d = apex ? `M250,${ty} C${250 - hw * 0.3},${ty + (by - ty) * 0.45} ${250 - hw * 0.72},${by - (by - ty) * 0.22} ${L},${by}`
+               : `M${250 - prevHw + 14},${ty} C${250 - prevHw - 10},${ty + (by - ty) * 0.4} ${250 - hw * 0.9},${by - (by - ty) * 0.25} ${L},${by}`;
+  const w = (R - L) / scallops;
+  for (let i = 0; i < scallops; i++) d += ` Q${(L + w * i + w / 2).toFixed(1)},${by + 16} ${(L + w * (i + 1)).toFixed(1)},${by}`;
+  d += apex ? ` C${250 + hw * 0.72},${by - (by - ty) * 0.22} ${250 + hw * 0.3},${ty + (by - ty) * 0.45} 250,${ty}`
+            : ` C${250 + hw * 0.9},${by - (by - ty) * 0.25} ${250 + prevHw + 10},${ty + (by - ty) * 0.4} ${250 + prevHw - 14},${ty}`;
+  return d;
+}
+function star(cx, cy, R, r) {
+  let d = "";
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R;
+    d += (i ? " L" : "M") + (cx + Math.cos(a) * rr).toFixed(1) + "," + (cy + Math.sin(a) * rr).toFixed(1);
+  }
+  return d + " Z";
+}
+function speckles(cx, cy, rx, ry, count, seed) {
+  const r = seeded(seed); const out = [];
+  for (let i = 0; i < count; i++) {
+    const t = r() * Math.PI * 2, k = Math.sqrt(r());
+    out.push(circle(+(cx + Math.cos(t) * rx * k).toFixed(1), +(cy + Math.sin(t) * ry * k).toFixed(1), +(0.9 + r() * 1.3).toFixed(1)));
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ JULGRAN */
+const XT1 = treeTier(78, 170, 78, 0, 4, true);
+const XT2 = treeTier(160, 262, 122, 78, 5, false);
+const XT3 = treeTier(250, 370, 170, 122, 7, false);
+const XT_TRUNK = "M230,378 L228,416 L272,416 L270,378";
+const XT_POT = "M196,416 L304,416 L292,462 L208,462 Z";
+const XT_STAR = star(250, 62, 30, 13);
+const BAUBLES = [
+  { x: 214, y: 186, r: 12, fill: "#d64545" }, { x: 292, y: 196, r: 11, fill: "#e0b43c" },
+  { x: 160, y: 282, r: 14, fill: "#3f7fd6" }, { x: 248, y: 236, r: 13, fill: "#d64545" }, { x: 330, y: 280, r: 14, fill: "#3fa36b" },
+  { x: 118, y: 388, r: 15, fill: "#e0b43c" }, { x: 200, y: 330, r: 14, fill: "#a35bd6" }, { x: 300, y: 340, r: 15, fill: "#d64545" },
+  { x: 380, y: 392, r: 15, fill: "#3f7fd6" }, { x: 250, y: 300, r: 12, fill: "#3fa36b" },
+];
+const baubleShapes = BAUBLES.map(b => circle(b.x, b.y, b.r));
+const baubleCaps = BAUBLES.map(b => `M${b.x - 4},${b.y - b.r - 1} L${b.x - 4},${b.y - b.r - 6} L${b.x + 4},${b.y - b.r - 6} L${b.x + 4},${b.y - b.r - 1} M${b.x},${b.y - b.r - 6} L${b.x},${b.y - b.r - 14}`).join(" ");
+
+/* ------------------------------------------------------------------ PEPPARKAKSGUBBE */
+const GB_BODY = "M215,165 C185,140 195,68 250,66 C305,68 315,140 285,165 C305,170 350,168 380,178 C405,188 400,222 375,226 C350,230 320,222 302,222 C304,250 310,280 325,320 C340,360 360,385 350,405 C338,428 305,420 292,398 C278,372 265,350 250,345 C235,350 222,372 208,398 C195,420 162,428 150,405 C140,385 160,360 175,320 C190,280 196,250 198,222 C180,222 150,230 125,226 C100,222 95,188 120,178 C150,168 195,170 215,165 Z";
+const GB_BOW = "M226,178 L250,190 L274,178 L274,202 L250,192 L226,202 Z";
+const GB_BUTTONS = [circle(250, 240, 11), circle(250, 278, 11), circle(250, 316, 10)];
+
+/* ==================================================================
    Repliker som läses upp. Samma texter används av appen och av
    tools/make-voice.mjs som spelar in dem i förväg.
    ================================================================== */
@@ -571,4 +625,56 @@ function allPhrases() {
   });
   return [...out];
 }
+ANIMALS.push(
+  {
+    id: "julgran", name: "Julgran", def: "julgranen", level: "jul",
+    steps: [
+      { say: "Rita granens topp", d: XT1 },
+      { say: "Nästa våning, lite bredare", d: XT2 },
+      { say: "Den största våningen längst ner", d: XT3 },
+      { say: "En stam", d: XT_TRUNK },
+      { say: "En kruka att stå i", d: XT_POT + " M200,430 L300,430" },
+      { say: "En stjärna i toppen", d: XT_STAR },
+      { say: "Rita julkulor", d: baubleShapes.join(" ") },
+      { say: "Små hängen på kulorna", d: baubleCaps, thin: true },
+      { say: "En girlang runt granen", d: "M196,150 C226,168 270,170 304,146 M150,236 C200,262 300,262 352,230 M112,330 C180,362 320,362 392,326", thin: true },
+      { say: "Barr längs grenarna", d: furField(250, 150, 50, 20, 30, 9, 250, 70, 41) + " " + furField(250, 225, 85, 28, 50, 10, 250, 150, 42) + " " + furField(250, 330, 125, 32, 75, 11, 250, 240, 43), fur: true },
+      { say: "Färglägg kulorna", color: BAUBLES.map(b => ({ d: circle(b.x, b.y, b.r), fill: b.fill })) },
+      { say: "Färglägg stjärnan gul", color: [{ d: XT_STAR, fill: "#f2c94c" }] },
+      { say: "Skugga granen, mörkare till höger", shade: [
+        { d: XT1 + " Z", from: [325, 170], to: [250, 110] },
+        { d: XT2 + " L236,160 Z", from: [372, 262], to: [260, 190] },
+        { d: XT3 + " L250,250 Z", from: [420, 370], to: [270, 280] },
+        { d: XT_POT, from: [300, 440], to: [220, 440] },
+      ] },
+      { say: "Skugga på kulorna", shade: BAUBLES.map(b => ({ d: circle(b.x, b.y, b.r), from: [b.x + b.r * 0.7, b.y + b.r * 0.7], to: [b.x - b.r * 0.3, b.y - b.r * 0.3] })) },
+      { say: "Glans på kulorna", glints: BAUBLES.map(b => circle(b.x - b.r * 0.38, b.y - b.r * 0.38, b.r * 0.22)) },
+    ],
+    fills: [XT3 + " Z", XT2 + " Z", XT1 + " Z", XT_TRUNK + " Z", XT_POT],
+  },
+  {
+    id: "pepparkaksgubbe", name: "Pepparkaksgubbe", def: "pepparkaksgubben", level: "jul",
+    steps: [
+      { say: "Rita pepparkaksgubbens form, huvud, armar och ben", d: GB_BODY },
+      { say: "Två ögon", dots: [circle(230, 112, 7), circle(270, 112, 7)] },
+      { say: "Ett glatt leende", d: "M224,134 C236,150 264,150 276,134" },
+      { say: "En fluga vid halsen", d: GB_BOW + " " + circle(250, 191, 5) },
+      { say: "Tre knappar", d: GB_BUTTONS.join(" ") },
+      { say: "Glasyr på armarna", d: "M142,182 Q132,190 142,198 Q132,206 142,214 Q132,222 142,228 M358,182 Q368,190 358,198 Q368,206 358,214 Q368,222 358,228", thin: false },
+      { say: "Glasyr på benen", d: "M162,384 Q170,394 178,386 Q186,396 194,388 Q200,396 206,392 M338,384 Q330,394 322,386 Q314,396 306,388 Q300,396 294,392" },
+      { say: "Färglägg flugan röd", color: [{ d: GB_BOW, fill: "#d64545" }] },
+      { say: "Färglägg knapparna", color: [{ d: GB_BUTTONS[0], fill: "#3fa36b" }, { d: GB_BUTTONS[1], fill: "#e0b43c" }, { d: GB_BUTTONS[2], fill: "#3f7fd6" }] },
+      { say: "Små prickar som pepparkaksdeg", dots: [...speckles(250, 280, 38, 60, 22, 51), ...speckles(250, 110, 36, 30, 8, 52), ...speckles(165, 200, 30, 10, 6, 53), ...speckles(335, 200, 30, 10, 6, 54), ...speckles(190, 360, 14, 30, 5, 55), ...speckles(310, 360, 14, 30, 5, 56)] },
+      { say: "Skugga kanterna, de är mer gräddade", shade: [
+        { d: GB_BODY, from: [395, 200], to: [320, 210] },
+        { d: GB_BODY, from: [105, 200], to: [180, 210] },
+        { d: GB_BODY, from: [250, 430], to: [250, 340] },
+        { d: GB_BODY, from: [310, 70], to: [270, 120] },
+        { d: GB_BODY, from: [250, 220], to: [250, 290] },
+      ] },
+      { say: "Glans på knapparna", glints: [circle(246, 236, 3), circle(246, 274, 3), circle(246, 312, 3)] },
+    ],
+    fills: [GB_BODY, GB_BOW, ...GB_BUTTONS],
+  }
+);
 if (typeof module !== "undefined") module.exports = { ANIMALS, PHRASES, allPhrases };

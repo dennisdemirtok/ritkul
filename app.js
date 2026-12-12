@@ -39,7 +39,7 @@
     if (viewCache[a.id]) return viewCache[a.id];
     const tmp = el("svg", { width: 0, height: 0, style: "position:absolute" }, document.body);
     const g = el("g", {}, tmp);
-    a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.tone || st.glints || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
+    a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.tone || st.glints || (st.color && st.color.map(c => c.d)) || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
     const b = g.getBBox();
     tmp.remove();
     const size = Math.max(b.width, b.height) + 60;
@@ -66,6 +66,14 @@
       st.tone.forEach(d => {
         el("path", { d, fill: "#1d1b19", filter: "url(#graphiteDark)" }, g);
         el("path", { d, fill: "url(#hatchFine)", opacity: 0.5 }, g);
+      });
+      out.push(g);
+    }
+    if (st.color) {
+      const g = el("g", { class: "tone" }, layers.shade);
+      st.color.forEach(c => {
+        el("path", { d: c.d, fill: c.fill, opacity: 0.9, filter: "url(#graphiteDark)" }, g);
+        el("path", { d: c.d, fill: "url(#hatchFine)", opacity: 0.25 }, g);
       });
       out.push(g);
     }
@@ -180,7 +188,7 @@
       if (level !== lastLevel) {
         const h = document.createElement("h3");
         h.className = "section-title";
-        h.innerHTML = { avancerad: "Avancerade djur <span>med päls och skuggor</span>", tomtar: "Tomtar <span>blir svårare steg för steg</span>" }[level] || "Enkla djur";
+        h.innerHTML = ({ avancerad: "Avancerade djur <span>med päls och skuggor</span>", tomtar: "Tomtar <span>blir svårare steg för steg</span>", jul: "Jul <span>blyerts med lite färg</span>" })[level] || "Enkla djur";
         grid.appendChild(h);
         lastLevel = level;
       }
@@ -293,11 +301,11 @@
     const v = viewFor(animal);
     const radius = 24 * v[2] / 500 + 6;
     const samples = [];
-    if (st.shade || st.tone) {
+    if (st.shade || st.tone || st.color) {
       // Skugga/mörk yta: gnugga över ytan. Rutnät av punkter inuti ytan.
       const preview = el("g", { opacity: st.tone ? 0.12 : 0.18 }, L.guide);
       drawStep(st, { shade: preview, line: L.guide }, paper);
-      const shapes = (st.tone || st.shade.map(s => s.d)).map(d => el("path", { d, fill: "none", class: "area-guide", stroke: "#b3aca2", "stroke-width": 2, "stroke-dasharray": "1 7", "stroke-linecap": "round" }, L.guide));
+      const shapes = (st.tone || (st.color && st.color.map(c => c.d)) || st.shade.map(s => s.d)).map(d => el("path", { d, fill: "none", class: "area-guide", stroke: "#b3aca2", "stroke-width": 2, "stroke-dasharray": "1 7", "stroke-linecap": "round" }, L.guide));
       shapes.forEach(shape => {
         const b = shape.getBBox();
         const stepSize = Math.max(8, Math.sqrt(b.width * b.height / 40));
