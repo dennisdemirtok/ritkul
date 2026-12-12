@@ -367,3 +367,18 @@ img.thumb { object-fit: contain; background: #fff; }
 .viewer-card img { width: 100%; max-height: 62vh; object-fit: contain; background: #fff; border-bottom: var(--border) solid var(--ink); display: block; }
 .viewer-info { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .viewer-info p { font-weight: 700; font-size: 18px; }
+.tgl {
+  display: inline-flex; align-items: center; gap: 7px; height: 48px; padding: 0 14px; font-weight: 700; font-size: 16px;
+  border: 3px solid var(--ink); border-radius: 12px; background: var(--paper); opacity: .7;
+}
+.tgl .ic { font-size: 20px; }
+.tgl.on { background: var(--ink); color: var(--paper); opacity: 1; }
+.paper-sheet.show-grid::after {
+  content: ""; grid-area: 1 / 1; position: relative; z-index: 3; pointer-events: none;
+  width: var(--gs, 100%); aspect-ratio: 1; max-width: 100%; max-height: 100%;
+  background:
+    linear-gradient(90deg, transparent calc(33.33% - 1px), rgba(225, 44, 44, .35) calc(33.33% - 1px) calc(33.33% + 1px), transparent calc(33.33% + 1px) calc(66.66% - 1px), rgba(225, 44, 44, .35) calc(66.66% - 1px) calc(66.66% + 1px), transparent calc(66.66% + 1px)),
+    linear-gradient(180deg, transparent calc(33.33% - 1px), rgba(225, 44, 44, .35) calc(33.33% - 1px) calc(33.33% + 1px), transparent calc(33.33% + 1px) calc(66.66% - 1px), rgba(225, 44, 44, .35) calc(66.66% - 1px) calc(66.66% + 1px), transparent calc(66.66% + 1px));
+  outline: 2px solid rgba(225, 44, 44, .35);
+}
+@media (max-width: 700px) { .tgl span { display: none; } .tgl { padding: 0 10px; } }

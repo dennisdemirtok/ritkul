@@ -284,6 +284,7 @@
     if (px === size) return;
         size = px;
     [art, glow, ink].forEach(c => { c.width = px; c.height = px; c.style.width = s + "px"; c.style.height = s + "px"; });
+    sheet.style.setProperty("--gs", s + "px");
     redrawInk();
   }
   window.addEventListener("resize", () => {
@@ -305,11 +306,28 @@
     const [cur, prev] = await Promise.all([loaded(src), prevSrc ? loaded(prevSrc) : null]);
     if (token !== renderImage.n || !cur) return;
     const drawArt = (im) => { actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size); if (im) actxArt.drawImage(im, 0, 0, size, size); };
+    // Fokus: det som redan är ritat blir ljusgrått, bara det nya i steget syns svart
+    const focusOn = focus() && step > 0 && prev;
+    const fade = (im) => { drawArt(im); actxArt.fillStyle = "rgba(255,255,255,.62)"; actxArt.fillRect(0, 0, size, size); };
+    const drawFocused = () => {
+      if (!focusOn) return drawArt(cur);
+      const c1 = document.createElement("canvas"); c1.width = c1.height = size;
+      const x1 = c1.getContext("2d", { willReadFrequently: true });
+      x1.fillStyle = "#fff"; x1.fillRect(0, 0, size, size); x1.drawImage(prev, 0, 0, size, size);
+      const P = x1.getImageData(0, 0, size, size);
+      x1.fillRect(0, 0, size, size); x1.drawImage(cur, 0, 0, size, size);
+      const C = x1.getImageData(0, 0, size, size), p = P.data, c = C.data;
+      for (let i = 0; i < c.length; i += 4) {
+        const lp = p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11, lc = c[i] * .3 + c[i + 1] * .59 + c[i + 2] * .11;
+        if (lp - lc < 14) for (let k = 0; k < 3; k++) c[i + k] = 255 - (255 - c[i + k]) * 0.38;   // gammalt: ljust
+      }
+      actxArt.putImageData(C, 0, 0);
+    };
     // Medan pennan ritar visas förra steget, så att det nya kommer fram precis där pennan går.
     const animate = window.RitkulStroke && prevSrc !== undefined && step >= 0;
-    drawArt(animate ? prev : cur);
-    renderImage.showCur = () => { if (token === renderImage.n) drawArt(cur); };
-    renderImage.showPrev = () => { if (token === renderImage.n) drawArt(prev); };
+    if (animate) (focusOn ? fade(prev) : drawArt(prev)); else drawFocused();
+    renderImage.showCur = () => { if (token === renderImage.n) drawFocused(); };
+    renderImage.showPrev = () => { if (token === renderImage.n) (focusOn ? fade(prev) : drawArt(prev)); };
     art.classList.toggle("guide", mode === "screen" && step >= 0);
     actxGlow.clearRect(0, 0, size, size);
     glow.classList.remove("pulse", "shown");
@@ -360,7 +378,7 @@
     $("tipDots").innerHTML = Array.from({ length: ch.to - ch.from + 1 }, (_, i) =>
       `<i class="${ch.from + i < step ? "on" : ch.from + i === step ? "now" : ""}"></i>`).join("");
     $("stepCount").textContent = `${step + 1} / ${animal.steps.length}`;
-    renderTempo();
+    renderTempo(); renderToggles();
     $("prevBtn").classList.toggle("hidden", step === ch.from);
     $("undoBtn").classList.toggle("hidden", mode !== "screen");
     ink.classList.toggle("on", mode === "screen");
@@ -391,6 +409,20 @@
     if (b.dataset.ic !== want) { b.dataset.ic = want; b.innerHTML = icon(want); b.setAttribute("aria-label", drawing ? "Pausa pennan" : "Se pennan rita igen"); }
   }
   setInterval(() => { if ($("draw").classList.contains("active")) syncPlay(); }, 200);
+
+  // Fokus (bara det nya svart) och rutnät som hjälp för storlek och placering
+  const focus = () => localStorage.getItem("ritkul-focus") !== "av";
+  const gridOn = () => localStorage.getItem("ritkul-grid") === "pa";
+  function renderToggles() {
+    $("focusBtn").classList.toggle("on", focus());
+    $("gridBtn").classList.toggle("on", gridOn());
+    $("sheet").classList.toggle("show-grid", gridOn());
+  }
+  $("focusBtn").onclick = () => { pop(); localStorage.setItem("ritkul-focus", focus() ? "av" : "pa"); renderToggles(); if (step >= 0) renderImage(animal.steps[step].img, step > 0 ? animal.steps[step - 1].img : null); };
+  $("gridBtn").onclick = () => {
+    pop(); localStorage.setItem("ritkul-grid", gridOn() ? "av" : "pa"); renderToggles();
+    if (gridOn()) { $("tipHint").textContent = "Rita ett likadant rutnät, 3 gånger 3 rutor, lätt med blyerts på ditt papper. Då blir det lättare att få rätt storlek."; }
+  };
 
   // Tempo: Lugnt (långsam penna, standard) eller Snabbt.
   const calm = () => localStorage.getItem("ritkul-tempo") !== "snabbt";   // lugnt är standard
