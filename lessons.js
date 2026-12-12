@@ -13,17 +13,25 @@ const IMAGE_LESSONS = [
   L("fisk", "Fisk", "fisken", "En glad fisk med fjäll, fenor och en randig stjärt.",
     "a cute friendly fish in side view facing left: plump oval body, big round eye with a highlight, small smiling mouth, curved gill line, a top fin, a small side fin, a bottom fin, a fan-shaped tail fin with fine rays, a neat pattern of overlapping scales on the body",
     [
-      [O, "Rita en stor oval för fiskens kropp", "the plump oval body outline"],
+      [O, "Rita en stor oval för fiskens kropp", "the oval body outline"],
       [O, "Lägg till en solfjäderformad stjärt", "the fan-shaped tail fin outline"],
       [O, "Rita en fena uppe på ryggen", "the top fin outline"],
       [O, "Rita en liten fena under magen", "the bottom fin outline"],
-      [D, "Rita ett stort runt öga", "the big round eye with pupil"],
+      [D, "Rita ett stort runt öga", "the big round eye"],
       [D, "Lägg till en liten glad mun", "the small smiling mouth"],
-      [D, "Lägg till en gäl och en liten fena bredvid den", "the curved gill line and the small side fin"],
-      [M, "Rita fina streck i stjärten och fenorna", "fine rays in the tail and fins"],
-      [M, "Rita fjäll i små bågar över kroppen", "the scale pattern of small arcs over the body"],
-      [S, "Skugga lätt längs magen och i fenorna", "light soft shading"],
-      [S, "Gör skuggorna mörkare och låt ögat glänsa", "final"],
+      [D, "Rita en böjd gällinje", "the curved gill line"],
+      [D, "Rita en liten fena bredvid gälen", "the small side fin"],
+      [M, "Rita fina streck i stjärten", "the fine rays inside the tail fin"],
+      [M, "Rita fina streck i fenorna", "the fine rays inside the top fin and the bottom fin"],
+      [M, "Rita fjäll närmast huvudet", "the scale pattern of small arcs on the body"],
+      [M, "Rita fjäll på mitten av kroppen", "the scale pattern of small arcs on the body"],
+      [M, "Rita fjäll mot stjärten", "the scale pattern of small arcs on the body"],
+      [S, "Skugga stjärten", "shading"],
+      [S, "Skugga fenan på ryggen", "shading"],
+      [S, "Skugga fenorna under magen och vid gälen", "shading"],
+      [S, "Skugga lätt längs magen", "shading"],
+      [S, "Skugga lätt längs ryggen", "shading"],
+      [S, "Gör det mörkaste mörkare och låt ögat glänsa", "final"],
     ]),
   L("katt", "Katt", "katten", "En mjuk katt som sitter och tittar på dig.",
     "a cute realistic tabby kitten sitting upright facing the viewer, big eyes with highlights, small nose, whiskers, fluffy fur, tail curled around its front paws, striped tabby markings",
@@ -364,7 +372,7 @@ const IMAGE_LESSONS = [
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
-const SPLIT_SHADING = ["fisk", "katt", "hund", "fagel", "skoldpadda", "fjaril", "elefant", "kanin", "panda", "nyckelpiga", "tomte", "nisse", "julgran", "pepparkaksgubbe"];
+const SPLIT_SHADING = ["katt", "hund", "fagel", "skoldpadda", "fjaril", "elefant", "kanin", "panda", "nyckelpiga", "tomte", "nisse", "julgran", "pepparkaksgubbe"];
 IMAGE_LESSONS.forEach(l => {
   if (!SPLIT_SHADING.includes(l.id)) return;
   let first = true;
