@@ -342,20 +342,10 @@
     }
     if (window.RitkulStroke) {
       const token = renderImage.n;
-      // På Lätt ritar pennan långsammare och visar varje steg två gånger
-      const easy = animal && animal.level === "latt";
+      // Pennan ritar en gång. Play-knappen visar den igen. Fortsätt går alltid att trycka på.
       const st = animal.steps[step] || {};
       const opts = { slow: calm() ? 1.6 : 1, hatch: st.ch === "Skuggning" };
-      window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
-        if (token !== renderImage.n) return;
-        renderImage.showCur();
-        if (!ok || !easy) return;
-        setTimeout(() => {
-          if (token !== renderImage.n) return;
-          renderImage.showPrev();
-          window.RitkulStroke.play(mask, w, cur, opts).then(() => { if (token === renderImage.n) renderImage.showCur(); });
-        }, 700);
-      });
+      window.RitkulStroke.play(mask, w, cur, opts).then(() => { if (token === renderImage.n) renderImage.showCur(); });
     } else renderImage.showCur();
   }
 
@@ -379,7 +369,6 @@
   }
 
   $("nextBtn").onclick = () => {
-    if ($("nextBtn").classList.contains("waiting")) return;   // låt pennan rita klart först
     pop();
     if (step < 0) { const i = chapters.findIndex(c => doneSteps(animal) <= c.to); startChapter(i < 0 ? 0 : i); return; }
     setDone(animal, step + 1);
@@ -396,7 +385,6 @@
   };
   function syncPlay() {
     const S = window.RitkulStroke, drawing = S && S.playing && !S.paused;
-    $("nextBtn").classList.toggle("waiting", !!(S && S.playing));
     const want = drawing ? "pause-fill" : "play-fill";
     const b = $("playBtn");
     if (b.dataset.ic !== want) { b.dataset.ic = want; b.innerHTML = icon(want); b.setAttribute("aria-label", drawing ? "Pausa pennan" : "Se pennan rita igen"); }
