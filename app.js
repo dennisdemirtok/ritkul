@@ -2,7 +2,12 @@
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
   const $ = (id) => document.getElementById(id);
-  const INK = "#2f2c29";
+  const INK = "#3A3734";
+  // Ikoner: sätt mask-bilden från data-ic
+  function icons(root) {
+    (root || document).querySelectorAll(".ic[data-ic]").forEach(i => i.style.setProperty("--src", `url("icons/${i.dataset.ic}.svg")`));
+  }
+  const icon = (name) => `<i class="ic" data-ic="${name}" style="--src:url('icons/${name}.svg')"></i>`;
   const COLORS = ["#f28b82", "#fbbc75", "#fde68a", "#b7e4a7", "#8fd3c8", "#9ecbf5",
                   "#b9a7f2", "#f6b5d0", "#c9a37c", "#a8a29e", "#6b7280", "#ffffff"];
 
@@ -109,7 +114,7 @@
   function renderAnimalInto(svg, a) {
     const v = viewFor(a);
     svg.setAttribute("viewBox", v.join(" "));
-    el("rect", { x: -500, y: -500, width: 1500, height: 1500, fill: "#fffdf9" }, svg);
+    el("rect", { x: -500, y: -500, width: 1500, height: 1500, fill: "#ffffff" }, svg);
     const img = el("g", {}, svg), shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg), glint = el("g", {}, svg);
     const last = a.steps.filter(st => st.img).pop();
     if (last) drawStep(last, { img }, svg);
@@ -170,7 +175,7 @@
     if (window.speechSynthesis) speechSynthesis.cancel();
   }
 
-  function renderSoundBtn() { $("soundBtn").textContent = soundOn ? "🔊" : "🔇"; }
+  function renderSoundBtn() { $("soundBtn").innerHTML = icon(soundOn ? "speaker-high-fill" : "speaker-slash-fill"); }
   $("soundBtn").onclick = () => {
     soundOn = !soundOn;
     localStorage.setItem("ritkul-sound", soundOn ? "on" : "off");
@@ -180,37 +185,68 @@
 
   /* ================= Startsida ================= */
   function renderMode() {
-    document.querySelectorAll(".mode-opt").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+    document.querySelectorAll(".mode").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
   }
-  document.querySelectorAll(".mode-opt").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".mode").forEach(b => b.onclick = () => {
     mode = b.dataset.mode; localStorage.setItem("ritkul-mode", mode); renderMode(); pop();
   });
 
+  let category = "alla";
+  const lowerName = (a) => a.name.toLowerCase();
+
+  function thumbFor(a) {
+    const svg = el("svg", { class: "thumb" });
+    renderAnimalInto(svg, a);
+    return svg;
+  }
+
   function buildHome() {
+    const s = stars();
+    // Nytt att rita
+    const feat = $("featured");
+    feat.innerHTML = "";
+    ANIMALS.filter(a => a.featured).forEach(a => {
+      const card = document.createElement("button");
+      card.className = "feat";
+      card.setAttribute("aria-label", "Rita " + a.name);
+      card.appendChild(thumbFor(a));
+      const info = document.createElement("div");
+      info.className = "info";
+      info.innerHTML = `<span class="newtag">NYTT</span><h3>${a.name}</h3><p>${a.steps.length} steg. ${a.blurb || ""}</p>
+        <span class="go">Rita ${lowerName(a)} ${icon("arrow-right-bold")}</span>`;
+      card.appendChild(info);
+      card.onclick = () => openAnimal(a);
+      feat.appendChild(card);
+    });
+    // Kategorier
+    const chips = $("chips");
+    chips.innerHTML = "";
+    CATEGORIES.forEach(c => {
+      const n = c.id === "alla" ? ANIMALS.length : ANIMALS.filter(a => a.category === c.id).length;
+      if (!n) return;
+      const b = document.createElement("button");
+      b.className = "chip" + (c.id === category ? " on" : "");
+      b.innerHTML = `${icon(c.icon)}${c.name} <small>${n}</small>`;
+      b.onclick = () => { category = c.id; pop(); buildHome(); };
+      chips.appendChild(b);
+    });
+    // Rutnät
     const grid = $("animalGrid");
     grid.innerHTML = "";
-    const s = stars();
-    let lastLevel = null;
-    ANIMALS.forEach(a => {
-      const level = a.level || "enkel";
-      if (level !== lastLevel) {
-        const h = document.createElement("h3");
-        h.className = "section-title";
-        h.innerHTML = ({ avancerad: "Avancerade djur <span>med päls och skuggor</span>", tomtar: "Tomtar <span>blir svårare steg för steg</span>", jul: "Jul <span>blyerts med lite färg</span>" })[level] || "Enkla djur";
-        grid.appendChild(h);
-        lastLevel = level;
-      }
+    ANIMALS.filter(a => category === "alla" || a.category === category).forEach(a => {
       const card = document.createElement("button");
-      card.className = "animal-card";
+      card.className = "card";
       card.setAttribute("aria-label", "Rita " + a.name);
-      const svg = el("svg", { class: "thumb" });
-      renderAnimalInto(svg, a);
-      card.appendChild(svg);
+      card.appendChild(thumbFor(a));
       const row = document.createElement("div");
       row.className = "row";
-      row.innerHTML = `<span class="name">${a.name}</span><span class="meta">${a.steps.length} steg</span>`;
+      row.innerHTML = `<span class="name">${a.name}</span><span class="meta">${a.steps.length}</span>`;
       card.appendChild(row);
-      if (s[a.id]) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "⭐ Klar"; card.appendChild(b); }
+      const flags = document.createElement("div");
+      flags.className = "flags";
+      if (s[a.id]) flags.innerHTML += `<span class="badge" title="Ritad">${icon("star-fill")}</span>`;
+      if (a.isNew) flags.innerHTML += `<span class="newtag">NYTT</span>`;
+      card.appendChild(flags);
       card.onclick = () => openAnimal(a);
       grid.appendChild(card);
     });
@@ -225,10 +261,23 @@
     if (defs) defs.remove();
   }
 
+  function renderProgress(cur, allDone) {
+    const blocks = $("stepBlocks"), list = $("stepList");
+    if (blocks.childElementCount !== animal.steps.length) {
+      blocks.innerHTML = animal.steps.map(() => "<i></i>").join("");
+      list.innerHTML = animal.steps.map((st, i) => `<li><span class="n">${i + 1}</span><span>${st.say}</span></li>`).join("");
+    }
+    [...blocks.children].forEach((b, i) => { b.className = allDone || i < cur ? "on" : i === cur ? "now" : ""; });
+    [...list.children].forEach((li, i) => { li.className = allDone || i < cur ? "done" : i === cur ? "now" : ""; });
+    const now = list.children[cur];
+    if (now && !allDone) now.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
   function openAnimal(a) {
     animal = a; step = 0; phase = "intro";
     paper.setAttribute("viewBox", viewFor(a).join(" "));
     $("drawTitle").textContent = a.name;
+    $("stepBlocks").innerHTML = "";
     show("draw");
     renderIntro();
   }
@@ -243,8 +292,7 @@
     resetLayers();
     animal.steps.forEach(st => drawStep(st, L, paper));
     $("intro").classList.remove("hidden");
-    $("stepCount").textContent = animal.steps.length + " steg";
-    $("progressBar").style.width = "0%";
+    renderProgress(-1, false);
     setDock("none");
     say(PHRASES.intro(animal));
   }
@@ -254,10 +302,9 @@
     resetLayers();
     const n = animal.steps.length;
     setDock("step");
-    $("stepCount").textContent = `Steg ${step + 1} av ${n}`;
-    $("progressBar").style.width = (step / n) * 100 + "%";
+    renderProgress(step, false);
     $("prevBtn").disabled = step === 0;
-    $("nextBtn").textContent = mode === "paper" ? (step === n - 1 ? "Klar" : "Nästa") : "Hoppa över";
+    setNext(mode === "paper" ? (step === n - 1 ? "Klar" : "Nästa") : "Hoppa över");
     for (let i = 0; i < step; i++) drawStep(animal.steps[i], L, paper);
     const st = animal.steps[step];
     $("hint").textContent = st.say;
@@ -287,6 +334,8 @@
     });
   }
 
+  function setNext(label) { $("nextBtn").innerHTML = `<span>${label}</span>${icon("arrow-right-bold")}`; }
+
   function goNext() {
     hush();
     if (phase !== "steps") return;
@@ -311,7 +360,7 @@
       const g = drawStep(st, { img: L.guide }, paper)[0];
       g.setAttribute("opacity", 0.38);
       trace = { samples: [], covered: [], radius: 0, need: 2, kind: "free", step: st };
-      $("nextBtn").textContent = "Klar med steget";
+      setNext("Klar med steget");
       return;
     }
     const radius = 24 * v[2] / 500 + 6;
@@ -410,8 +459,8 @@
   }
   function setTool(t) {
     tool = t;
-    $("fillTool").classList.toggle("active", t === "fill");
-    $("brushTool").classList.toggle("active", t === "brush");
+    $("fillTool").classList.toggle("is-on", t === "fill");
+    $("brushTool").classList.toggle("is-on", t === "brush");
   }
   $("fillTool").onclick = () => setTool("fill");
   $("brushTool").onclick = () => setTool("brush");
@@ -488,8 +537,7 @@
     phase = "done";
     resetLayers();
     animal.steps.forEach(st => drawStep(st, L, paper));
-    $("stepCount").textContent = "Klar!";
-    $("progressBar").style.width = "100%";
+    renderProgress(animal.steps.length, true);
     $("colorBtn").classList.toggle("hidden", !(animal.fills && animal.fills.length));
     setDock("done");
     giveStar(animal.id);
@@ -502,7 +550,7 @@
     const c = $("celebrate");
     c.innerHTML = "";
     c.classList.remove("hidden");
-    const cols = ["#5b4cf5", "#f28b82", "#fde68a", "#8fd3c8", "#f6b5d0", "#9ecbf5"];
+    const cols = ["#E12C2C", "#161412", "#FAF5EA", "#E12C2C", "#F0E6D2"];
     for (let i = 0; i < 60; i++) {
       const s = document.createElement("div");
       s.className = "confetti";
@@ -558,6 +606,7 @@
   $("saveBtn2").onclick = saveImage;
 
   /* ================= Start ================= */
+  icons();
   renderSoundBtn();
   renderMode();
   buildPalette();

@@ -677,4 +677,55 @@ ANIMALS.push(
     fills: [GB_BODY, GB_BOW, ...GB_BUTTONS],
   }
 );
+
+
+/* ==================================================================
+   Bildlektioner: riktiga blyertsteckningar, en bild per steg.
+   Ersätter de handritade versionerna av pandan och tomten.
+   ================================================================== */
+const IMAGE_LESSONS = [
+  {
+    id: "panda", name: "Panda", def: "pandan", featured: true,
+    blurb: "Gullig panda med mjuk päls, blanka ögon och mörka fläckar.",
+    steps: [
+      { say: "Börja med enkla former: en stor cirkel, två små öron och ovaler för ögonen", img: "images/panda/1.jpg" },
+      { say: "Rita konturerna: ett luddigt huvud, öron, ögonfläckar och nos", img: "images/panda/2.jpg" },
+      { say: "Lägg till ögon, mun och små pälsstrån", img: "images/panda/3.jpg" },
+      { say: "Skugga lätt: öronen, ögonfläckarna och nosen", img: "images/panda/4.jpg" },
+      { say: "Gör det mörka mörkare och låt ögonen glänsa", img: "images/panda/5.jpg" },
+    ],
+  },
+  {
+    id: "tomte", name: "Tomte", def: "tomten", featured: true,
+    blurb: "En riktig tomte med stickad luva, långt skägg och vantar.",
+    steps: [
+      { say: "Börja med hjälplinjer för luvan, skägget och kroppen", img: "images/tomte/1.jpg" },
+      { say: "Rita konturerna: luva, skägg, rock, vantar och stövlar", img: "images/tomte/2.jpg" },
+      { say: "Lägg till detaljer: stickmönster, näsa, bälte och skäggstrån", img: "images/tomte/3.jpg" },
+      { say: "Skugga lätt under luvan och i skägget", img: "images/tomte/4.jpg" },
+      { say: "Mörka skuggor och fin struktur. Nu är tomten klar!", img: "images/tomte/5.jpg" },
+    ],
+  },
+];
+IMAGE_LESSONS.forEach(l => {
+  const i = ANIMALS.findIndex(a => a.id === l.id);
+  if (i >= 0) ANIMALS[i] = l; else ANIMALS.push(l);
+});
+
+// Kategorier och "nytt"-märkning för startsidan
+const CATEGORIES = [
+  { id: "alla", name: "Alla", icon: "squares-four-fill" },
+  { id: "husdjur", name: "Husdjur", icon: "paw-print-fill" },
+  { id: "vatten", name: "I vattnet", icon: "fish-fill" },
+  { id: "luft", name: "Flyger", icon: "bird-fill" },
+  { id: "vilda", name: "Vilda djur", icon: "paw-print-fill" },
+  { id: "jul", name: "Jul", icon: "tree-fill" },
+];
+const META = {
+  fisk: ["vatten"], katt: ["husdjur"], hund: ["husdjur"], fagel: ["luft"], skoldpadda: ["vatten"],
+  fjaril: ["luft"], elefant: ["vilda"], kanin: ["husdjur"], panda: ["vilda", 1], nyckelpiga: ["luft", 1],
+  tomte: ["jul", 1], nisse: ["jul", 1], julgran: ["jul", 1], pepparkaksgubbe: ["jul", 1],
+};
+ANIMALS.forEach(a => { const m = META[a.id] || ["vilda"]; a.category = m[0]; a.isNew = !!m[1]; });
+
 if (typeof module !== "undefined") module.exports = { ANIMALS, PHRASES, allPhrases };

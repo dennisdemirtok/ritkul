@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { allPhrases } = require("../animals.js");
@@ -12,7 +13,7 @@ const KEY = process.env.ELEVENLABS_API_KEY;
 if (!KEY) { console.error("Sätt ELEVENLABS_API_KEY"); process.exit(1); }
 const API = "https://api.elevenlabs.io/v1";
 const H = { "xi-api-key": KEY, "Content-Type": "application/json" };
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "audio");
 fs.mkdirSync(outDir, { recursive: true });
 
