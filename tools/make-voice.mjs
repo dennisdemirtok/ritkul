@@ -1,0 +1,69 @@
+// Spelar in alla repliker i appen med ElevenLabs och sparar dem som mp3 i audio/.
+// Kör:  ELEVENLABS_API_KEY=... node tools/make-voice.mjs [voice_id]
+// Nyckeln används bara här lokalt och sparas aldrig i repot.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { allPhrases } = require("../animals.js");
+
+const KEY = process.env.ELEVENLABS_API_KEY;
+if (!KEY) { console.error("Sätt ELEVENLABS_API_KEY"); process.exit(1); }
+const API = "https://api.elevenlabs.io/v1";
+const H = { "xi-api-key": KEY, "Content-Type": "application/json" };
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const outDir = path.join(root, "audio");
+fs.mkdirSync(outDir, { recursive: true });
+
+async function pickVoice() {
+  if (process.argv[2]) return process.argv[2];
+  // Leta efter en glad, varm svensk röst i röstbiblioteket
+  const r = await fetch(`${API}/shared-voices?page_size=100&language=sv&sort=usage_character_count_1y`, { headers: H });
+  const { voices = [] } = await r.json();
+  const score = (v) => {
+    const t = `${v.name} ${v.description || ""} ${v.descriptive || ""} ${v.use_case || ""} ${v.accent || ""}`.toLowerCase();
+    let s = 0;
+    if (/cheer|happy|energ|upbeat|bright|friendly|warm|glad|pigg|lively|playful/.test(t)) s += 5;
+    if (/child|kid|story|narrat|conversational|social/.test(t)) s += 2;
+    if (/swed|svensk|stockholm/.test(t)) s += 3;
+    if (/old|deep|news|serious|calm|meditat|whisper|asmr/.test(t)) s -= 4;
+    if (v.age === "young" || v.age === "middle_aged") s += 1;
+    return s + Math.log10((v.cloned_by_count || 0) + 1);
+  };
+  voices.sort((a, b) => score(b) - score(a));
+  console.log("Bästa förslagen:");
+  voices.slice(0, 6).forEach(v => console.log(` ${v.voice_id}  ${v.name}  (${v.gender}, ${v.age}) – ${(v.description || "").slice(0, 80)}`));
+  const v = voices[0];
+  if (!v) throw new Error("Hittade ingen svensk röst");
+  // Lägg till rösten i kontot så att den kan användas
+  await fetch(`${API}/voices/add/${v.public_owner_id}/${v.voice_id}`, {
+    method: "POST", headers: H, body: JSON.stringify({ new_name: `Ritkul – ${v.name}` }),
+  }).catch(() => {});
+  return v.voice_id;
+}
+
+const voiceId = await pickVoice();
+console.log("Använder röst:", voiceId);
+const manifest = { voice: voiceId, files: {} };
+const lines = allPhrases();
+let n = 0;
+for (const text of lines) {
+  const file = crypto.createHash("sha1").update(text).digest("hex").slice(0, 12) + ".mp3";
+  manifest.files[text] = file;
+  const dest = path.join(outDir, file);
+  if (fs.existsSync(dest)) continue;
+  const res = await fetch(`${API}/text-to-speech/${voiceId}?output_format=mp3_44100_96`, {
+    method: "POST", headers: H,
+    body: JSON.stringify({
+      text,
+      model_id: "eleven_multilingual_v2",
+      voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.55, use_speaker_boost: true },
+    }),
+  });
+  if (!res.ok) { console.error("Fel för:", text, res.status, await res.text()); process.exit(1); }
+  fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+  n++; process.stdout.write(`\r${n} nya filer`);
+}
+fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
+console.log(`\nKlart: ${lines.length} repliker, ${n} nyinspelade.`);

@@ -551,3 +551,24 @@ ANIMALS.push(
     fills: [NS_HAT_L + " L372,104 C348,122 334,156 334,212 Z", circle(392, 106, 20), NS_EAR_L + " Z", mirror(NS_EAR_L) + " Z", NS_FACE + " Z", NS_BRIM, NS_SCARF, NS_SCARF_END + " Z"],
   }
 );
+
+/* ==================================================================
+   Repliker som läses upp. Samma texter används av appen och av
+   tools/make-voice.mjs som spelar in dem i förväg.
+   ================================================================== */
+const PHRASES = {
+  intro: (a) => `Så här blir ${a.def}! Tryck på börja rita.`,
+  colorIntro: () => "Välj en färg och tryck på bilden!",
+  almost: () => "Nästan! Fortsätt längs linjen.",
+  done: (a) => `Bra jobbat! Vad fin ${a.def} blev!`,
+  soundOn: () => "Ljudet är på!",
+};
+function allPhrases() {
+  const out = new Set([PHRASES.colorIntro(), PHRASES.almost(), PHRASES.soundOn()]);
+  ANIMALS.forEach(a => {
+    out.add(PHRASES.intro(a)); out.add(PHRASES.done(a));
+    a.steps.forEach(st => out.add(st.say));
+  });
+  return [...out];
+}
+if (typeof module !== "undefined") module.exports = { ANIMALS, PHRASES, allPhrases };

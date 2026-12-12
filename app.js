@@ -123,21 +123,43 @@
     voice = vs.find(v => /^sv/i.test(v.lang)) || null;
   }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  // Förinspelade röstfiler (audio/manifest.json). Finns de används de i stället för enhetens röst.
+  let voiceFiles = null;
+  const player = new Audio();
+  player.preload = "auto";
+  // iOS kräver att ljud startas från en tryckning första gången: lås upp spelaren då.
+  document.addEventListener("pointerdown", function unlock() {
+    if (!player.src) player.src = "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+    player.muted = true;
+    player.play().catch(() => {}).finally(() => { player.pause(); player.muted = false; });
+    document.removeEventListener("pointerdown", unlock);
+  }, { once: true });
+  fetch("audio/manifest.json").then(r => r.ok ? r.json() : null).then(m => { if (m && m.files) voiceFiles = m.files; }).catch(() => {});
   function say(text) {
-    if (!soundOn || !voice) return;
+    if (!soundOn) return;
+    if (voiceFiles) {
+      const f = voiceFiles[text];
+      player.pause();
+      if (f) { player.src = "audio/" + f; player.currentTime = 0; player.play().catch(() => {}); }
+      return;
+    }
+    if (!voice) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice; u.lang = voice.lang; u.rate = 0.95; u.pitch = 1.1;
     speechSynthesis.speak(u);
   }
-  function hush() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+  function hush() {
+    player.pause();
+    if (window.speechSynthesis) speechSynthesis.cancel();
+  }
 
   function renderSoundBtn() { $("soundBtn").textContent = soundOn ? "🔊" : "🔇"; }
   $("soundBtn").onclick = () => {
     soundOn = !soundOn;
     localStorage.setItem("ritkul-sound", soundOn ? "on" : "off");
     renderSoundBtn();
-    if (soundOn) { pop(); say("Ljudet är på"); }
+    if (soundOn) { pop(); say(PHRASES.soundOn()); }
   };
 
   /* ================= Startsida ================= */
@@ -208,7 +230,7 @@
     $("stepCount").textContent = animal.steps.length + " steg";
     $("progressBar").style.width = "0%";
     setDock("none");
-    say("Så här blir " + animal.def + ". Tryck på börja rita!");
+    say(PHRASES.intro(animal));
   }
   $("startBtn").onclick = () => { $("intro").classList.add("hidden"); phase = "steps"; step = 0; pop(); renderStep(); };
 
@@ -378,7 +400,7 @@
       (animal.fills || []).forEach(d => el("path", { d, class: "fill-shape", fill: "#ffffff" }, L.fill));
     }
     $("hint").textContent = "";
-    say("Välj en färg och tryck på bilden");
+    say(PHRASES.colorIntro());
     setTool("fill");
   }
   $("colorBtn").onclick = startColoring;
@@ -428,7 +450,7 @@
     if (phase === "steps" && trace) {
       if (share() >= trace.need) completeTrace(trace.step);
       else {
-        if (share() > 0.25) $("hint").textContent = "Nästan! Fortsätt längs linjen";
+        if (share() > 0.25) { $("hint").textContent = PHRASES.almost(); say(PHRASES.almost()); }
         // starta om guidepricken
         const dot = L.guide.querySelector(".guide-dot"), path = L.guide.querySelector(".guide");
         if (dot && path) animateGuideDot(dot, path);
@@ -450,7 +472,7 @@
     giveStar(animal.id);
     confetti();
     chime();
-    say("Bra jobbat! Vad fint du ritade " + animal.def);
+    say(PHRASES.done(animal));
   }
 
   function confetti() {
