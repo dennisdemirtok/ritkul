@@ -298,3 +298,256 @@ const ANIMALS = [
     fills: [RB_EAR_B + " Z", RB_BODY + " Z", RB_TAIL + " Z", RB_EAR_F + " Z", RB_HEAD + " Z", RB_PAW + " Z"],
   },
 ];
+
+/* ==================================================================
+   AVANCERADE DJUR – realistisk blyerts med päls, mörka partier och skuggor
+   Extra stegtyper:
+     { tone: [d, ...] }    mörk, kornig grafityta (t.ex. pandans öron)
+     { glints: [d, ...] }  vita glansprickar ovanpå allt
+     { d, fur: true }      många korta pälsstreck
+   ================================================================== */
+
+// Enkel slumpgenerator med frö, så att bilden blir likadan varje gång
+function seeded(seed) {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+// Pälsstreck längs kanten av en ellips (ut från mitten)
+function furEdge(cx, cy, rx, ry, count, len, a0, a1, seed) {
+  const r = seeded(seed); let d = "";
+  for (let i = 0; i < count; i++) {
+    const a = a0 + (a1 - a0) * (i + r() * 0.6) / count;
+    const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+    const l = len * (0.6 + r() * 0.7), tilt = (r() - 0.5) * 0.5;
+    const ox = Math.cos(a + tilt), oy = Math.sin(a + tilt);
+    const x0 = x - ox * l * 0.55, y0 = y - oy * l * 0.55, x1 = x + ox * l * 0.45, y1 = y + oy * l * 0.45;
+    const bend = (r() - 0.5) * 4;
+    d += `M${x0.toFixed(1)},${y0.toFixed(1)} Q${((x0 + x1) / 2 + bend).toFixed(1)},${((y0 + y1) / 2 - bend).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)} `;
+  }
+  return d.trim();
+}
+// Korta pälsstreck utspridda inom en ellips, riktade ut från en punkt
+function furField(cx, cy, rx, ry, count, len, fx, fy, seed) {
+  const r = seeded(seed); let d = "";
+  for (let i = 0; i < count; i++) {
+    const t = r() * Math.PI * 2, k = Math.sqrt(r());
+    const x = cx + Math.cos(t) * rx * k, y = cy + Math.sin(t) * ry * k;
+    let dx = x - fx, dy = y - fy; const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m;
+    const l = len * (0.5 + r() * 0.8);
+    d += `M${x.toFixed(1)},${y.toFixed(1)} l${(dx * l).toFixed(1)},${(dy * l).toFixed(1)} `;
+  }
+  return d.trim();
+}
+
+/* ------------------------------------------------------------------ PANDA */
+const PD_HEAD = "M110,250 C110,160 175,118 250,118 C325,118 390,160 390,250 C390,335 330,392 250,392 C170,392 110,335 110,250";
+const PD_EAR_L = "M118,175 C92,150 92,100 128,86 C160,74 190,96 196,124";
+const PD_PATCH_L = "M206,226 C180,224 156,248 152,278 C148,304 164,322 186,318 C210,314 228,290 230,262 C232,240 222,227 206,226 Z";
+const PD_NOSE = "M226,300 C226,288 274,288 274,300 C274,316 260,326 250,326 C240,326 226,316 226,300 Z";
+const PD_MUZZLE = "M196,296 C188,336 214,368 250,370 C286,368 312,336 304,296";
+const pdEyeL = { ring: circle(196, 266, 11), pupil: circle(196, 266, 8), glint: circle(192, 262, 3) };
+
+/* ------------------------------------------------------------------ NYCKELPIGA */
+const LB_SHELL = "M250,172 C335,172 378,240 378,310 C378,390 322,440 250,440 C178,440 122,390 122,310 C122,240 165,172 250,172";
+const LB_PRONOTUM = "M168,190 C172,150 210,128 250,128 C290,128 328,150 332,190 C305,178 280,174 250,174 C220,174 195,178 168,190 Z";
+const LB_HEAD = "M214,134 C212,104 230,90 250,90 C270,90 288,104 286,134 C272,128 228,128 214,134 Z";
+const LB_SPOTS = [
+  circle(196, 236, 20), circle(304, 236, 20),
+  circle(168, 310, 24), circle(332, 310, 24),
+  circle(214, 380, 21), circle(286, 380, 21),
+  "M250,180 C268,180 274,196 266,206 C260,212 240,212 234,206 C226,196 232,180 250,180 Z",
+];
+const LB_LEG_L = "M136,236 L96,214 L70,226 M126,300 L84,300 L60,322 M136,372 L98,398 L84,430";
+
+ANIMALS.push(
+  {
+    id: "panda", name: "Panda", def: "pandan", level: "avancerad",
+    steps: [
+      { say: "Rita en stor, mjuk huvudform", d: PD_HEAD },
+      { say: "Två runda öron", d: PD_EAR_L + " " + mirror(PD_EAR_L) },
+      { say: "Ögonfläckar som droppar", d: PD_PATCH_L + " " + mirror(PD_PATCH_L) },
+      { say: "Små ögon i fläckarna", d: pdEyeL.ring + " " + circle(304, 266, 11) },
+      { say: "En rund nos", d: PD_NOSE },
+      { say: "Nospartiet", d: PD_MUZZLE, thin: true },
+      { say: "Munnen", d: "M250,326 L250,344 M250,344 C240,357 222,357 213,347 M250,344 C260,357 278,357 287,347" },
+      { say: "Måla öronen mörka", tone: [PD_EAR_L + " C190,140 160,175 118,175 Z", mirror(PD_EAR_L) + " C310,140 340,175 382,175 Z"] },
+      { say: "Måla ögonfläckarna mörka", tone: [PD_PATCH_L, mirror(PD_PATCH_L)] },
+      { say: "Mörk nos", tone: [PD_NOSE] },
+      { say: "Svarta pupiller", dots: [pdEyeL.pupil, circle(304, 266, 8)] },
+      { say: "Blanka ögon", glints: [pdEyeL.glint, circle(300, 262, 3), "M240,298 C244,293 254,293 258,297 C252,299 246,300 240,298 Z"] },
+      { say: "Päls runt kanten på huvudet", d: furEdge(250, 255, 140, 137, 90, 16, -2.4, 0.83, 7) + " " + furEdge(250, 255, 140, 137, 60, 16, 1.0, 2.3, 9), fur: true },
+      { say: "Päls på öronen", d: furEdge(140, 118, 50, 46, 30, 9, -3.0, -0.2, 3) + " " + furEdge(360, 118, 50, 46, 30, 9, -2.95, -0.15, 4), fur: true },
+      { say: "Pälsstrån i ansiktet", d: furField(250, 170, 90, 38, 45, 7, 250, 300, 11) + " " + furField(250, 380, 70, 10, 25, 7, 250, 300, 12) + " " + furField(138, 290, 16, 40, 16, 7, 250, 270, 13) + " " + furField(362, 290, 16, 40, 16, 7, 250, 270, 14), fur: true },
+      { say: "Skugga under huvudet och runt nosen", shade: [
+        { d: PD_HEAD + " Z", from: [250, 395], to: [250, 300] },
+        { d: PD_HEAD + " Z", from: [110, 250], to: [180, 250] },
+        { d: PD_HEAD + " Z", from: [390, 250], to: [320, 250] },
+        { d: PD_MUZZLE + " Z", from: [250, 372], to: [250, 330] },
+      ] },
+    ],
+    fills: [PD_EAR_L + " Z", mirror(PD_EAR_L) + " Z", PD_HEAD + " Z", PD_MUZZLE + " Z"],
+  },
+  {
+    id: "nyckelpiga", name: "Nyckelpiga", def: "nyckelpigan", level: "avancerad",
+    steps: [
+      { say: "Rita ett stort ovalt skal", d: LB_SHELL },
+      { say: "Halsskölden ovanför", d: LB_PRONOTUM },
+      { say: "Ett litet huvud", d: LB_HEAD },
+      { say: "En linje mitt på skalet", d: "M250,176 L250,440" },
+      { say: "Antenner", d: "M232,96 C220,74 204,62 186,58 M268,96 C280,74 296,62 314,58 " + circle(184, 57, 4) + " " + circle(316, 57, 4), thin: true },
+      { say: "Tre ben på ena sidan", d: LB_LEG_L },
+      { say: "Tre ben på andra sidan", d: mirror(LB_LEG_L) },
+      { say: "Rita prickarna", d: LB_SPOTS.join(" ") },
+      { say: "Måla prickarna mörka", tone: LB_SPOTS },
+      { say: "Måla huvudet och halsskölden mörka", tone: [LB_HEAD, LB_PRONOTUM.replace("M168,190 C172,150", "M168,190 C172,150")] },
+      { say: "Vita fläckar på halsskölden", glints: ["M188,176 C190,160 204,150 216,152 C214,164 204,174 188,176 Z", mirror("M188,176 C190,160 204,150 216,152 C214,164 204,174 188,176 Z")] },
+      { say: "Skugga längs kanterna", shade: [
+        { d: LB_SHELL + " Z", from: [122, 310], to: [200, 310] },
+        { d: LB_SHELL + " Z", from: [378, 310], to: [300, 310] },
+        { d: LB_SHELL + " Z", from: [250, 440], to: [250, 340] },
+        { d: LB_SHELL + " Z", from: [250, 176], to: [250, 215] },
+      ] },
+      { say: "Glans på skalet", glints: [
+        "M170,232 C180,206 204,192 226,190 C214,202 196,220 186,244 C182,252 168,246 170,232 Z",
+        "M298,196 C314,198 330,208 340,224 C326,220 312,214 298,206 Z",
+        circle(196, 232, 5), circle(166, 304, 5), circle(298, 230, 4),
+      ] },
+    ],
+    fills: [LB_SHELL + " Z", LB_PRONOTUM, LB_HEAD],
+  }
+);
+
+/* ==================================================================
+   TOMTAR – blir svårare steg för steg: form → detaljer → textur → skuggor
+   ================================================================== */
+
+// Skäggstrån: vågiga strån från toppen ner mot skäggets underkant
+function beardStrands(count, x0, x1, yTop, bottom, seed) {
+  const r = seeded(seed); let d = "";
+  for (let i = 0; i < count; i++) {
+    const x = x0 + (x1 - x0) * (i + r()) / count;
+    const y = yTop + r() * 30;
+    const yb = bottom(x) - 6 - r() * 18;
+    const len = yb - y;
+    if (len < 20) continue;
+    const sway = (x - 250) * 0.18 + (r() - 0.5) * 14;
+    d += `M${x.toFixed(1)},${y.toFixed(1)} C${(x + sway * 0.3 + (r() - 0.5) * 10).toFixed(1)},${(y + len * 0.35).toFixed(1)} ${(x + sway * 0.8 - (r() - 0.5) * 10).toFixed(1)},${(y + len * 0.7).toFixed(1)} ${(x + sway).toFixed(1)},${yb.toFixed(1)} `;
+  }
+  return d.trim();
+}
+// Stickat mönster: rader av små V inom en form som beskrivs av vänster/höger kant per höjd
+function knitRows(yFrom, yTo, gap, size, left, right) {
+  let d = "";
+  for (let y = yFrom; y <= yTo; y += gap) {
+    const xl = left(y) + size, xr = right(y) - size;
+    for (let x = xl; x <= xr - size; x += size * 1.2) {
+      d += `M${x.toFixed(1)},${(y - size * 0.45).toFixed(1)} L${(x + size * 0.5).toFixed(1)},${(y + size * 0.45).toFixed(1)} L${(x + size).toFixed(1)},${(y - size * 0.45).toFixed(1)} `;
+    }
+  }
+  return d.trim();
+}
+
+/* ------------------------------------------------------------------ TOMTE */
+const TM_CAP = "M150,236 C168,165 215,95 285,52 C305,40 332,46 331,67 C330,84 311,91 298,82 C300,140 322,190 350,236";
+const TM_BRIM = "M140,236 C200,251 300,251 360,236 L362,263 C300,279 200,279 138,263 Z";
+const TM_NOSE = "M230,264 C214,264 207,279 212,292 C217,306 236,311 250,307 C266,311 286,303 289,289 C293,275 283,264 269,264";
+const TM_BEARD = "M152,266 C128,312 138,382 190,421 C215,439 235,446 250,451 C265,446 285,439 310,421 C362,382 372,312 348,266";
+const TM_MOUSTACHE = "M250,303 C230,316 200,323 172,310 C188,334 226,334 250,315 M250,303 C270,316 300,323 328,310 C312,334 274,334 250,315";
+const TM_ARM_L = "M156,300 C124,328 110,378 122,410";
+const TM_MITT_L = "M108,402 C104,422 118,438 136,434 C152,430 156,412 146,400 C136,392 114,392 108,402 Z";
+const TM_BOOT_L = "M206,440 L202,468 C190,470 179,477 182,487 L234,487 L234,446";
+const tomteBeardBottom = (x) => 451 - Math.pow((x - 250) / 100, 2) * 70;
+const tmCapLeft = (y) => 150 + (236 - y) * (135 / 184);
+const tmCapRight = (y) => 350 - (236 - y) * (52 / 154);
+
+/* ------------------------------------------------------------------ NISSE */
+const NS_FACE = "M178,226 C170,252 172,300 200,328 C215,343 232,350 250,350 C268,350 285,343 300,328 C328,300 330,252 322,226";
+const NS_HAT_L = "M166,212 C174,140 220,84 290,64 C336,52 372,64 386,90";
+const NS_HAT_R = "M334,212 C334,156 348,122 372,104";
+const NS_BRIM = "M158,214 C200,190 300,190 342,214 L344,240 C300,217 200,217 156,240 Z";
+const NS_EAR_L = "M174,240 C152,222 138,248 148,270 C156,286 170,284 176,276";
+const NS_EYE_L = "M200,252 C200,238 230,238 230,252 C230,268 200,268 200,252 Z";
+const NS_SCARF = "M188,338 C220,360 280,360 312,338 L320,378 C280,400 220,400 180,378 Z";
+const NS_SCARF_END = "M276,388 L286,452 L316,447 L304,382";
+const nsPupil = circle(216, 254, 8);
+
+ANIMALS.push(
+  {
+    id: "tomte", name: "Tomte", def: "tomten", level: "tomtar",
+    steps: [
+      { say: "Steg ett: rita en lång, böjd luva", d: TM_CAP },
+      { say: "Ett tjockt stickat luvkant", d: TM_BRIM },
+      { say: "En stor rund näsa under luvan", d: TM_NOSE },
+      { say: "Ett stort skägg som når nästan till marken", d: TM_BEARD },
+      { say: "Mustascher som svänger ut åt sidorna", d: TM_MOUSTACHE },
+      { say: "Armar", d: TM_ARM_L + " " + mirror(TM_ARM_L) },
+      { say: "Tumvantar", d: TM_MITT_L + " " + mirror(TM_MITT_L) + " M138,404 C132,396 128,388 132,380 M362,404 C368,396 372,388 368,380", },
+      { say: "Små stövlar", d: TM_BOOT_L + " " + mirror(TM_BOOT_L) },
+      { say: "Nu blir det svårare: ränder i luvkanten", d: Array.from({ length: 20 }, (_, i) => { const x = 150 + i * 10.5; return `M${x},${246 + Math.abs(x - 250) * -0.02} L${x},${268 - Math.abs(x - 250) * 0.06}`; }).join(" "), thin: true },
+      { say: "Stickat mönster på luvan", d: knitRows(110, 222, 15, 9, tmCapLeft, tmCapRight), thin: true },
+      { say: "Långa skäggstrån", d: beardStrands(46, 160, 340, 272, tomteBeardBottom, 21), fur: true },
+      { say: "Ännu fler strån i skägget", d: beardStrands(40, 170, 330, 300, tomteBeardBottom, 22) + " " + furEdge(250, 360, 108, 92, 50, 12, 0.3, 2.85, 23), fur: true },
+      { say: "Fina strån i mustaschen", d: beardStrands(22, 180, 320, 296, (x) => 352 - Math.abs(x - 250) * 0.2, 24), fur: true },
+      { say: "Färga stövlarna och vantarna mörka", tone: [TM_BOOT_L + " Z", mirror(TM_BOOT_L) + " Z"] },
+      { say: "Skugga luvan, den är mörkare", shade: [
+        { d: TM_CAP + " Z", from: [340, 230], to: [220, 120] },
+        { d: TM_CAP + " Z", from: [300, 70], to: [290, 140] },
+        { d: TM_BRIM, from: [250, 279], to: [250, 240] },
+        { d: TM_MITT_L, from: [118, 434], to: [140, 398] },
+        { d: mirror(TM_MITT_L), from: [382, 434], to: [360, 398] },
+      ] },
+      { say: "Skugga under näsan och mustaschen", shade: [
+        { d: TM_NOSE + " Z", from: [270, 306], to: [240, 270] },
+        { d: TM_BEARD + " Z", from: [250, 330], to: [250, 350] },
+        { d: TM_BEARD + " Z", from: [140, 340], to: [180, 340] },
+        { d: TM_BEARD + " Z", from: [360, 340], to: [320, 340] },
+      ] },
+      { say: "Sist en skugga på marken", shade: [
+        { d: "M150,486 C150,470 350,470 350,486 C350,500 150,500 150,486 Z", from: [250, 486], to: [250, 470] },
+      ] },
+      { say: "Och lite glans på näsan", glints: ["M236,276 C240,270 250,270 254,274 C248,278 241,280 236,276 Z"] },
+    ],
+    fills: [TM_ARM_L + " L170,330 Z", TM_CAP + " Z", TM_BEARD + " Z", TM_BRIM, TM_NOSE + " Z", TM_MITT_L, mirror(TM_MITT_L)],
+  },
+  {
+    id: "nisse", name: "Nisse", def: "nissen", level: "tomtar",
+    steps: [
+      { say: "Steg ett: rita luvans kant", d: NS_BRIM },
+      { say: "Ett runt ansikte under kanten", d: NS_FACE },
+      { say: "En spetsig luva som hänger åt sidan", d: NS_HAT_L + " " + NS_HAT_R },
+      { say: "En tofs längst ut", d: circle(392, 106, 20) },
+      { say: "Små spetsiga öron", d: NS_EAR_L + " " + mirror(NS_EAR_L) },
+      { say: "En halsduk", d: NS_SCARF + " " + NS_SCARF_END },
+      { say: "Axlar", d: "M182,374 C142,386 112,420 102,470 M318,374 C358,386 388,420 398,470" },
+      { say: "Nu blir det svårare: två ögon", d: NS_EYE_L + " " + mirror(NS_EYE_L) },
+      { say: "Pupiller", dots: [nsPupil, circle(284, 254, 8)] },
+      { say: "Ögonbryn och fransar", d: "M198,228 C208,220 222,220 232,226 M268,226 C278,220 292,220 302,228 M201,248 L195,244 M204,244 L199,238 M299,248 L305,244 M296,244 L301,238", thin: true },
+      { say: "En liten rund näsa", d: "M240,272 C236,290 264,290 260,272 M243,284 C245,286 247,286 248,284 M252,284 C253,286 255,286 257,284" },
+      { say: "Ett glatt leende", d: "M216,304 C232,324 268,324 284,304 M212,300 C214,304 216,306 219,306 M288,300 C286,304 284,306 281,306 M236,320 C244,326 256,326 264,320" },
+      { say: "Hårtestar under luvan", d: furEdge(250, 232, 82, 22, 26, 14, 0.15, 0.75, 31) + " " + furEdge(250, 232, 82, 22, 26, 14, 2.4, 3.0, 32), fur: true },
+      { say: "Fluff på tofsen", d: furEdge(392, 106, 20, 20, 40, 9, -3.14, 3.14, 33), fur: true },
+      { say: "Stickat mönster på halsduken", d: knitRows(364, 386, 11, 8, (y) => 186 + (y - 340) * 0.1, (y) => 314 - (y - 340) * 0.1), thin: true },
+      { say: "Veck i luvan", d: "M214,192 C222,150 250,112 296,88 M262,194 C266,160 286,128 322,108 M300,196 C302,168 314,142 340,120", thin: true },
+      { say: "Små fräknar", dots: [circle(196, 286, 2.2), circle(206, 292, 2), circle(192, 296, 1.8), circle(304, 286, 2.2), circle(294, 292, 2), circle(308, 296, 1.8), circle(244, 264, 1.6), circle(256, 262, 1.6)] },
+      { say: "Färga pupillerna blanka", glints: [circle(212, 250, 3), circle(280, 250, 3), circle(220, 258, 1.4), circle(288, 258, 1.4)] },
+      { say: "Rosiga kinder med mjuk skugga", shade: [
+        { d: circle(198, 292, 20), from: [198, 292], to: [198, 312] },
+        { d: circle(302, 292, 20), from: [302, 292], to: [302, 312] },
+      ] },
+      { say: "Skugga luvan och halsduken", shade: [
+        { d: NS_HAT_L + " L372,104 C348,122 334,156 334,212 Z", from: [330, 200], to: [230, 110] },
+        { d: NS_BRIM, from: [250, 240], to: [250, 205] },
+        { d: NS_SCARF, from: [250, 398], to: [250, 350] },
+        { d: NS_SCARF_END + " Z", from: [300, 450], to: [290, 390] },
+      ] },
+      { say: "Sist skugga under hakan och vid öronen", shade: [
+        { d: NS_FACE + " Z", from: [250, 350], to: [250, 318] },
+        { d: NS_FACE + " Z", from: [172, 252], to: [205, 252] },
+        { d: NS_FACE + " Z", from: [328, 252], to: [295, 252] },
+        { d: NS_EAR_L + " Z", from: [150, 262], to: [170, 250] },
+        { d: mirror(NS_EAR_L) + " Z", from: [350, 262], to: [330, 250] },
+      ] },
+    ],
+    fills: [NS_HAT_L + " L372,104 C348,122 334,156 334,212 Z", circle(392, 106, 20), NS_EAR_L + " Z", mirror(NS_EAR_L) + " Z", NS_FACE + " Z", NS_BRIM, NS_SCARF, NS_SCARF_END + " Z"],
+  }
+);

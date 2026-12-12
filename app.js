@@ -9,7 +9,7 @@
   const paper = $("paper");
   const L = {
     fill: $("fillLayer"), brush: $("brushLayer"), shade: $("shadeLayer"),
-    line: $("lineLayer"), guide: $("guideLayer"), ink: $("inkLayer"),
+    line: $("lineLayer"), glint: $("glintLayer"), guide: $("guideLayer"), ink: $("inkLayer"),
   };
 
   let mode = localStorage.getItem("ritkul-mode") || "paper";   // paper | screen
@@ -39,7 +39,7 @@
     if (viewCache[a.id]) return viewCache[a.id];
     const tmp = el("svg", { width: 0, height: 0, style: "position:absolute" }, document.body);
     const g = el("g", {}, tmp);
-    a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
+    a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.tone || st.glints || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
     const b = g.getBBox();
     tmp.remove();
     const size = Math.max(b.width, b.height) + 60;
@@ -53,13 +53,23 @@
   function drawStep(st, layers, svgRoot, extraClass) {
     const out = [];
     if (st.d) {
+      const w = st.fur ? 1.1 : st.thin ? 1.7 : 3.2;
       const p = el("path", {
-        d: st.d, class: "line" + (st.thin ? " thin" : "") + (extraClass ? " " + extraClass : ""),
-        fill: "none", stroke: INK, "stroke-width": st.thin ? 1.7 : 3.2,
+        d: st.d, class: "line" + (st.thin || st.fur ? " thin" : "") + (st.fur ? " fur" : "") + (extraClass ? " " + extraClass : ""),
+        fill: "none", stroke: INK, "stroke-width": w, opacity: st.fur ? 0.65 : 1,
         "stroke-linecap": "round", "stroke-linejoin": "round",
       }, layers.line);
       out.push(p);
     }
+    if (st.tone) {
+      const g = el("g", { class: "tone" }, layers.shade);
+      st.tone.forEach(d => {
+        el("path", { d, fill: "#1d1b19", filter: "url(#graphiteDark)" }, g);
+        el("path", { d, fill: "url(#hatchFine)", opacity: 0.5 }, g);
+      });
+      out.push(g);
+    }
+    if (st.glints) st.glints.forEach(d => out.push(el("path", { d, class: "glint", fill: "#fffdf9" }, layers.glint || layers.line)));
     if (st.dots) st.dots.forEach(d => out.push(el("path", { d, class: "dot" + (extraClass ? " " + extraClass : ""), fill: INK }, layers.line)));
     if (st.shade) {
       let defs = svgRoot.querySelector("defs.local");
@@ -73,7 +83,9 @@
         el("stop", { offset: 1, "stop-color": "#fff", "stop-opacity": 0 }, grad);
         const mask = el("mask", { id: id + "m", maskUnits: "userSpaceOnUse", x: -500, y: -500, width: 1500, height: 1500 }, defs);
         el("path", { d: sh.d, fill: `url(#${id}g)` }, mask);
-        el("path", { d: sh.d, fill: "url(#hatch)", mask: `url(#${id}m)`, filter: "url(#pencil)" }, g);
+        // mjuk grafitton + fina streck ovanpå
+        el("path", { d: sh.d, fill: INK, opacity: 0.55, mask: `url(#${id}m)`, filter: "url(#graphite)" }, g);
+        el("path", { d: sh.d, fill: "url(#hatchFine)", opacity: 0.7, mask: `url(#${id}m)` }, g);
       });
       out.push(g);
     }
@@ -84,8 +96,8 @@
     const v = viewFor(a);
     svg.setAttribute("viewBox", v.join(" "));
     el("rect", { x: -500, y: -500, width: 1500, height: 1500, fill: "#fffdf9" }, svg);
-    const shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg);
-    a.steps.forEach(st => drawStep(st, { shade, line }, svg));
+    const shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg), glint = el("g", {}, svg);
+    a.steps.forEach(st => drawStep(st, { shade, line, glint }, svg));
   }
 
   /* ================= Ljud & tal ================= */
@@ -140,7 +152,16 @@
     const grid = $("animalGrid");
     grid.innerHTML = "";
     const s = stars();
+    let lastLevel = null;
     ANIMALS.forEach(a => {
+      const level = a.level || "enkel";
+      if (level !== lastLevel) {
+        const h = document.createElement("h3");
+        h.className = "section-title";
+        h.innerHTML = { avancerad: "Avancerade djur <span>med päls och skuggor</span>", tomtar: "Tomtar <span>blir svårare steg för steg</span>" }[level] || "Enkla djur";
+        grid.appendChild(h);
+        lastLevel = level;
+      }
       const card = document.createElement("button");
       card.className = "animal-card";
       card.setAttribute("aria-label", "Rita " + a.name);
@@ -223,7 +244,7 @@
         e.style.opacity = 0;
         e.getBoundingClientRect();
         e.style.transition = "opacity 1.2s ease";
-        e.style.opacity = e.tagName === "g" ? 0.5 : 1;
+        e.style.opacity = (e.tagName === "g" && !e.classList.contains("tone")) ? 0.5 : 1;
       }
     });
   }
@@ -250,11 +271,11 @@
     const v = viewFor(animal);
     const radius = 24 * v[2] / 500 + 6;
     const samples = [];
-    if (st.shade) {
-      // Skugga: gnugga över ytan. Rutnät av punkter inuti ytan.
-      const preview = el("g", { opacity: 0.18 }, L.guide);
+    if (st.shade || st.tone) {
+      // Skugga/mörk yta: gnugga över ytan. Rutnät av punkter inuti ytan.
+      const preview = el("g", { opacity: st.tone ? 0.12 : 0.18 }, L.guide);
       drawStep(st, { shade: preview, line: L.guide }, paper);
-      const shapes = st.shade.map(s => el("path", { d: s.d, fill: "none" }, L.guide));
+      const shapes = (st.tone || st.shade.map(s => s.d)).map(d => el("path", { d, fill: "none", class: "area-guide", stroke: "#b3aca2", "stroke-width": 2, "stroke-dasharray": "1 7", "stroke-linecap": "round" }, L.guide));
       shapes.forEach(shape => {
         const b = shape.getBBox();
         const stepSize = Math.max(8, Math.sqrt(b.width * b.height / 40));
@@ -268,7 +289,7 @@
       trace = { samples, covered: samples.map(() => false), radius: radius * 1.3, need: 0.6, kind: "shade" };
       if (!samples.length) { setTimeout(() => completeTrace(st), 300); return; }
     } else {
-      const ds = st.d ? [st.d] : st.dots;
+      const ds = st.d ? [st.d] : (st.dots || st.glints);
       ds.forEach(d => {
         const g = el("path", { d, class: "guide" }, L.guide);
         const len = g.getTotalLength();
@@ -278,7 +299,9 @@
       const s0 = samples[0];
       const dot = el("circle", { cx: s0.x, cy: s0.y, r: 7 * v[2] / 500 + 3, class: "guide-dot" }, L.guide);
       animateGuideDot(dot, L.guide.querySelector(".guide"));
-      trace = { samples, covered: samples.map(() => false), radius, need: st.dots ? 0.5 : 0.82, kind: st.dots ? "dot" : "line" };
+      const spot = st.dots || st.glints;
+      trace = { samples, covered: samples.map(() => false), radius: st.fur ? radius * 1.6 : radius,
+                need: spot ? 0.5 : st.fur ? 0.55 : 0.82, kind: spot ? "dot" : "line" };
     }
     trace.step = st;
   }
@@ -300,11 +323,17 @@
     requestAnimationFrame(frame);
   }
 
+  // Markera allt nära sträckan från förra punkten till den nya (snabba drag hoppar över punkter)
+  let lastP = null;
   function markNear(p) {
+    const a = lastP || p; lastP = p;
     const r2 = trace.radius * trace.radius;
+    const vx = p.x - a.x, vy = p.y - a.y, vv = vx * vx + vy * vy || 1;
     trace.samples.forEach((s, i) => {
       if (trace.covered[i]) return;
-      const dx = s.x - p.x, dy = s.y - p.y;
+      let t = ((s.x - a.x) * vx + (s.y - a.y) * vy) / vv;
+      t = Math.max(0, Math.min(1, t));
+      const dx = s.x - (a.x + vx * t), dy = s.y - (a.y + vy * t);
       if (dx * dx + dy * dy <= r2) trace.covered[i] = true;
     });
   }
@@ -315,7 +344,7 @@
     trace = null;
     clear(L.guide); clear(L.ink);
     const els = drawStep(st, L, paper, "current");
-    els.forEach(e => { if (e.tagName === "g") { e.style.opacity = 0; e.getBoundingClientRect(); e.style.transition = "opacity .8s"; e.style.opacity = 0.5; } });
+    els.forEach(e => { if (e.tagName === "g") { const o = e.classList.contains("tone") ? 1 : 0.5; e.style.opacity = 0; e.getBoundingClientRect(); e.style.transition = "opacity .8s"; e.style.opacity = o; } });
     setTimeout(() => els.forEach(e => e.classList && e.classList.remove("current")), 350);
     pop();
     setTimeout(goNext, 650);
@@ -375,6 +404,7 @@
       inkPath = el("path", { class: "brush", stroke: color, d: `M${p.x},${p.y} l0.1,0` }, L.brush);
     } else {
       inkPath = el("path", { class: trace.kind === "shade" ? "scribble" : "ink", d: `M${p.x},${p.y} l0.1,0` }, L.ink);
+      lastP = null;
       markNear(p);
     }
   });

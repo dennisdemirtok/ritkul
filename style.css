@@ -93,6 +93,9 @@ button:active { transform: scale(.96); }
   padding: 4px 10px; font-size: 14px; font-weight: 800; color: #9a7400;
 }
 
+.section-title { grid-column: 1 / -1; margin: 8px 4px -6px; font-size: 22px; font-weight: 900; }
+.section-title span { font-size: 15px; color: var(--muted); font-weight: 700; margin-left: 6px; }
+
 /* ---------------- Ritsida ---------------- */
 .draw-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -118,6 +121,7 @@ button:active { transform: scale(.96); }
 .line { fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; transition: stroke .5s; }
 .line.thin { stroke-width: 1.7; }
 .line.current { stroke: var(--accent); }
+.glint.current { fill: #fffdf9; stroke: var(--accent); stroke-width: 1.5; }
 .dot { fill: var(--ink); transition: fill .5s; }
 .dot.current { fill: var(--accent); }
 .guide {
