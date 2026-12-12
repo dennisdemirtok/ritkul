@@ -185,21 +185,26 @@ const IMAGE_LESSONS = [
   L("panda", "Panda", "pandan", "Gullig panda med mjuk päls, blanka ögon och mörka fläckar.",
     "a cute realistic giant panda cub sitting facing the viewer, round fluffy head, round black ears, black eye patches with shiny eyes, small black nose and smiling mouth, black arms and legs, white belly, holding a short bamboo stalk with leaves, soft natural fur texture (short, neat fur, not messy)",
     [
-      [O, "Rita en stor cirkel för huvudet", "the large round head outline"],
-      [O, "Lägg till två runda öron", "two round ears"],
-      [O, "Rita kroppen under huvudet", "the round sitting body"],
-      [O, "Rita armarna", "the two arms"],
-      [O, "Rita benen och fötterna", "the legs and feet"],
-      [O, "Lägg till en bambustjälk i handen", "a short bamboo stalk with two leaves held in a paw"],
-      [D, "Rita ögonfläckarna", "the two eye patch shapes"],
-      [D, "Rita ögonen inne i fläckarna", "the eyes inside the patches"],
-      [D, "Rita nosen", "the small nose"],
-      [D, "Lägg till en glad mun", "the smiling mouth"],
-      [M, "Rita korta pälsstrån längs kanten", "short neat fur strokes along the outline"],
-      [M, "Rita linjer på bambun", "the bamboo joints and leaf veins"],
-      [S, "Skugga öronen och ögonfläckarna", "dark shading on the ears and eye patches only"],
-      [S, "Skugga armarna och benen", "dark shading also on the arms and legs"],
-      [S, "Skugga lätt på den vita pälsen", "soft light shading on the white fur"],
+      [O, "Rita en stor cirkel för huvudet med två runda öron", "the big round head outline"],
+      [O, "Rita kroppen under huvudet", "the body outline under the head"],
+      [O, "Rita en arm", "the left arm"],
+      [O, "Rita den andra armen", "the right arm"],
+      [O, "Rita ett ben med fot", "the left leg and foot"],
+      [O, "Rita det andra benet", "the right leg and foot"],
+      [O, "Rita den nedre delen av bambun", "the bamboo stalk"],
+      [O, "Rita den övre delen av bambun med blad", "the bamboo stalk"],
+      [O, "Rita en ögonfläck", "the left eye patch"],
+      [D, "Rita den andra ögonfläcken", "the right eye patch"],
+      [D, "Rita ögonen inne i fläckarna", "the two eyes inside the patches"],
+      [D, "Rita nosen", "the nose"],
+      [D, "Rita en glad mun", "the mouth"],
+      [M, "Rita korta pälsstrån på huvudet", "the short fur strokes on the head and ears"],
+      [M, "Rita korta pälsstrån på kroppen", "the short fur strokes on the body, arms and legs"],
+      [M, "Rita linjer och blad på bambun", "the lines and leaves on the bamboo"],
+      [S, "Skugga öronen och ögonfläckarna", "shading"],
+      [S, "Skugga armarna och benen", "shading"],
+      [S, "Skugga lätt på den vita pälsen", "shading"],
+      [S, "Skugga bambun", "shading"],
       [S, "Gör det mörka mörkare och låt ögonen glänsa", "final"],
     ], { featured: true }),
   L("nyckelpiga", "Nyckelpiga", "nyckelpigan", "En blank nyckelpiga på ett blad.",
@@ -489,7 +494,7 @@ const IMAGE_LESSONS = [
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
-const SPLIT_SHADING = ["kanin", "panda"];
+const SPLIT_SHADING = ["kanin"];
 IMAGE_LESSONS.forEach(l => {
   if (!SPLIT_SHADING.includes(l.id)) return;
   let first = true;
