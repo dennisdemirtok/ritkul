@@ -297,28 +297,20 @@ IMAGE_LESSONS.forEach(l => {
   });
 });
 
-// Nivåer. Lätta versioner återanvänder bilderna men hoppar över steg: [steg-nummer, kapitel, vad rösten säger].
+// Nivåer. Lätta versioner återanvänder bilderna och stegen, men slutar innan mönster och skuggning.
 const LEVEL = { panda: "svar", tomte: "svar", nisse: "svar",
   snogubbe: "latt", uggla: "latt", snigel: "latt", igelkott: "latt" };
 IMAGE_LESSONS.forEach(l => { l.level = LEVEL[l.id] || "mellan"; });
-const EASY = {
-  fisk: [[2, O, "Rita en stor oval och en stjärt"], [4, O, "Rita en fena uppe och en under"],
-    [6, D, "Rita ett öga och en glad mun"], [7, D, "Lägg till en gäl och en liten fena"], [8, M, "Rita streck i stjärten och fenorna"]],
-  pepparkaksgubbe: [[2, O, "Rita ett runt huvud och en kropp"], [4, O, "Lägg till armar och ben"],
-    [6, D, "Rita ögon och en glad mun"], [8, D, "Rita en fluga och tre knappar"], [9, M, "Rita glasyr i vågor"]],
-  fjaril: [[2, O, "Rita en smal kropp med huvud och antenner"], [4, O, "Rita två stora vingar upptill"],
-    [5, O, "Rita två små vingar nertill"], [8, M, "Rita mönster och prickar på vingarna"]],
-  skoldpadda: [[2, O, "Rita en stor kupol för skalet"], [5, O, "Lägg till huvud, ben och en liten svans"],
-    [6, D, "Rita ögat och ett leende"], [8, M, "Rita sexkanter på skalet"]],
-  katt: [[2, O, "Rita ett runt huvud med två spetsiga öron"], [4, O, "Rita kroppen och tassarna"],
-    [5, O, "Lägg till svansen"], [8, D, "Rita ögon, nos, mun och morrhår"]],
-};
-Object.entries(EASY).reverse().forEach(([id, steps]) => {
+// Lätt = en enda liten sak per steg, och bara formen och detaljerna (inget mönster, ingen skuggning).
+const EASY = ["fisk", "pepparkaksgubbe", "fjaril", "skoldpadda", "katt"];
+EASY.slice().reverse().forEach(id => {
   const src = IMAGE_LESSONS.find(l => l.id === id);
+  if (!src) return;
+  const steps = src.steps.filter(st => st.ch === O || st.ch === D);
   IMAGE_LESSONS.unshift({
     id: id + "-latt", base: id, name: src.name, def: src.def, level: "latt",
-    blurb: `En enkel ${src.name.toLowerCase()} i ${steps.length} steg.`,
-    steps: steps.map(([n, ch, say]) => ({ ch, say, img: src.steps[n - 1].img })),
+    blurb: `En enkel ${src.name.toLowerCase()}, en sak i taget.`,
+    steps: steps.map(st => ({ ...st })),
   });
 });
 if (typeof module !== "undefined") module.exports = { IMAGE_LESSONS, LESSON_STYLE };
