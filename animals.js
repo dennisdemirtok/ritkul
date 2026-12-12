@@ -52,6 +52,6 @@ const META = {
   fjaril: ["luft"], elefant: ["vilda"], kanin: ["husdjur"], panda: ["vilda", 1], nyckelpiga: ["luft", 1],
   tomte: ["jul", 1], nisse: ["jul", 1], julgran: ["jul", 1], pepparkaksgubbe: ["jul", 1],
 };
-ANIMALS.forEach(a => { const m = META[a.id] || ["vilda"]; a.category = m[0]; a.isNew = !!m[1]; });
+ANIMALS.forEach(a => { const m = META[a.base || a.id] || ["vilda"]; a.category = m[0]; a.isNew = !a.base && !!m[1]; });
 
 if (typeof module !== "undefined") module.exports = { ANIMALS, PHRASES, CHAPTERS, chaptersOf, allPhrases };

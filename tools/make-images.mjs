@@ -20,7 +20,7 @@ if (!KEY) { console.error("Sätt GEMINI_API_KEY"); process.exit(1); }
 const MODEL = process.env.GEMINI_MODEL || "gemini-3-pro-image-preview";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const only = process.argv.slice(2);
-const lessons = IMAGE_LESSONS.filter(l => !l.fixed && (!only.length || only.includes(l.id)));
+const lessons = IMAGE_LESSONS.filter(l => !l.fixed && !l.base && (!only.length || only.includes(l.id)));
 
 async function gemini(prompt, imagePath) {
   const parts = [{ text: prompt }];

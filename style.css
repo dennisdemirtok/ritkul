@@ -303,3 +303,27 @@ img.thumb { object-fit: contain; background: #fff; }
 @media (orientation: portrait) and (min-width: 701px) {
   .paper-sheet { bottom: 230px; top: 90px; }
 }
+
+/* ---------- Nivåer ---------- */
+.levels { display: flex; gap: 12px; padding: 0 var(--pad) 16px; flex-wrap: wrap; }
+.lvl-btn {
+  display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 19px; padding: 12px 18px 10px;
+  border: var(--border) solid var(--ink); border-radius: 14px; background: var(--sheet); box-shadow: var(--shadow-sm);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+.lvl-btn small { font-family: var(--font-body); font-weight: 700; font-size: 15px; opacity: .6; }
+.lvl-btn.on { background: var(--accent); color: var(--on-accent); box-shadow: none; transform: var(--press); }
+.lvl-btn:active { transform: var(--press); box-shadow: none; }
+.pips, .lvl { display: inline-flex; align-items: center; gap: 3px; }
+.pips b, .lvl b { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.nm { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lvl { font-weight: 700; font-size: 14px; gap: 3px; opacity: .75; }
+.lvl b { width: 7px; height: 7px; }
+.lvl b:last-of-type { margin-right: 5px; }
+.lvl-latt { color: #2f7d4a; } .lvl-svar { color: var(--accent); }
+.ghost.small.play { border-color: var(--accent-soft); color: var(--accent-soft); }
+@media (max-width: 700px) {
+  .levels { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 10px; padding-bottom: 12px; }
+  .lvl-btn { flex: none; font-size: 16px; padding: 10px 14px 8px; }
+  .lvl { font-size: 12px; }
+}

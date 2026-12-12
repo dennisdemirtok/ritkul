@@ -101,6 +101,10 @@
   });
 
   let category = "alla";
+  let level = localStorage.getItem("ritkul-level") || "alla";
+  const LEVELS = [{ id: "alla", name: "Alla nivåer" }, { id: "latt", name: "Lätt" }, { id: "mellan", name: "Mellan" }, { id: "svar", name: "Svår" }];
+  const LEVEL_NAME = { latt: "Lätt", mellan: "Mellan", svar: "Svår" };
+  const levelTag = (a) => `<span class="lvl lvl-${a.level}">${"<b></b>".repeat({ latt: 1, mellan: 2, svar: 3 }[a.level] || 2)}${LEVEL_NAME[a.level] || ""}</span>`;
   function thumbFor(a) {
     const im = document.createElement("img");
     im.className = "thumb"; im.src = finalImg(a); im.alt = ""; im.loading = "lazy"; im.decoding = "async";
@@ -124,10 +128,22 @@
       card.onclick = () => openPath(a);
       feat.appendChild(card);
     });
+    const levels = $("levels");
+    levels.innerHTML = "";
+    LEVELS.forEach(l => {
+      const n = l.id === "alla" ? ANIMALS.length : ANIMALS.filter(a => a.level === l.id).length;
+      if (!n) return;
+      const b = document.createElement("button");
+      b.className = "lvl-btn" + (l.id === level ? " on" : "") + " lb-" + l.id;
+      b.innerHTML = `${l.id === "alla" ? "" : `<span class="pips">${"<b></b>".repeat({ latt: 1, mellan: 2, svar: 3 }[l.id])}</span>`}${l.name} <small>${n}</small>`;
+      b.onclick = () => { level = l.id; localStorage.setItem("ritkul-level", level); pop(); buildHome(); };
+      levels.appendChild(b);
+    });
+    const inLevel = ANIMALS.filter(a => level === "alla" || a.level === level);
     const chips = $("chips");
     chips.innerHTML = "";
     CATEGORIES.forEach(c => {
-      const n = c.id === "alla" ? ANIMALS.length : ANIMALS.filter(a => a.category === c.id).length;
+      const n = c.id === "alla" ? inLevel.length : inLevel.filter(a => a.category === c.id).length;
       if (!n) return;
       const b = document.createElement("button");
       b.className = "chip" + (c.id === category ? " on" : "");
@@ -137,14 +153,15 @@
     });
     const grid = $("animalGrid");
     grid.innerHTML = "";
-    ANIMALS.filter(a => category === "alla" || a.category === category).forEach(a => {
+    if (category !== "alla" && !inLevel.some(a => a.category === category)) category = "alla";
+    inLevel.filter(a => category === "alla" || a.category === category).forEach(a => {
       const card = document.createElement("button");
       card.className = "card";
       card.setAttribute("aria-label", "Rita " + a.name);
       card.appendChild(thumbFor(a));
       const row = document.createElement("div");
       row.className = "row";
-      row.innerHTML = `<span class="name">${a.name}</span><span class="meta">${a.steps.length}</span>`;
+      row.innerHTML = `<span class="nm"><span class="name">${a.name}</span>${levelTag(a)}</span><span class="meta" title="steg">${a.steps.length}</span>`;
       card.appendChild(row);
       const flags = document.createElement("div");
       flags.className = "flags";
@@ -179,7 +196,7 @@
     chapters = chaptersOf(a);
     preload(a);
     $("pathTitle").textContent = a.name;
-    $("pathSub").textContent = `${a.steps.length} steg · ${chapters.length} kapitel`;
+    $("pathSub").textContent = `${LEVEL_NAME[a.level] || ""} · ${a.steps.length} steg · ${chapters.length} kapitel`;
     $("doneSheet").classList.add("hidden");
     show("path");
     renderTrail(opts.justFinished);
@@ -351,6 +368,7 @@
     renderStep();
   };
   $("prevBtn").onclick = () => { if (step > 0) { pop(); step--; renderStep(); } };
+  $("playBtn").onclick = () => $("replayBtn").onclick();
   $("replayBtn").onclick = () => {
     pop();
     if (step >= 0) { renderImage(animal.steps[step].img, step > 0 ? animal.steps[step - 1].img : null); say(animal.steps[step].say); }
@@ -445,7 +463,7 @@
   // Visa bara motiv vars bilder är klara (lessons/processed.json)
   fetch("lessons/processed.json").then(r => r.ok ? r.json() : null).catch(() => null).then(ready => {
     if (Array.isArray(ready)) {
-      const keep = ANIMALS.filter(a => ready.includes(a.id));
+      const keep = ANIMALS.filter(a => ready.includes(a.base || a.id));
       ANIMALS.length = 0; keep.forEach(a => ANIMALS.push(a));
     }
     buildHome();
