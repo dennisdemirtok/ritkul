@@ -327,3 +327,8 @@ img.thumb { object-fit: contain; background: #fff; }
   .lvl-btn { flex: none; font-size: 16px; padding: 10px 14px 8px; }
   .lvl { font-size: 12px; }
 }
+.tempo {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 10px; font-weight: 700; font-size: 14px;
+  color: var(--paper); border: 2px solid rgba(250, 245, 234, .5); border-radius: 999px; padding: 5px 11px;
+}
+.tempo .ic { font-size: 16px; }

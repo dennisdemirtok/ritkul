@@ -344,7 +344,7 @@
       const token = renderImage.n;
       // På Lätt ritar pennan långsammare och visar varje steg två gånger
       const easy = animal && animal.level === "latt";
-      const opts = { slow: easy ? 1.7 : 1 };
+      const opts = { slow: calm() ? 1.8 : 1 };
       window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
         if (token !== renderImage.n) return;
         renderImage.showCur();
@@ -365,6 +365,7 @@
     $("tipDots").innerHTML = Array.from({ length: ch.to - ch.from + 1 }, (_, i) =>
       `<i class="${ch.from + i < step ? "on" : ch.from + i === step ? "now" : ""}"></i>`).join("");
     $("stepCount").textContent = `${step + 1} / ${animal.steps.length}`;
+    renderTempo();
     $("prevBtn").classList.toggle("hidden", step === ch.from);
     $("undoBtn").classList.toggle("hidden", mode !== "screen");
     ink.classList.toggle("on", mode === "screen");
@@ -381,7 +382,27 @@
     renderStep();
   };
   $("prevBtn").onclick = () => { if (step > 0) { pop(); step--; renderStep(); } };
-  $("playBtn").onclick = () => $("replayBtn").onclick();
+  // Play/paus: under tiden pennan ritar pausar knappen, annars ritar pennan steget igen
+  $("playBtn").onclick = () => {
+    const S = window.RitkulStroke;
+    if (S && S.playing) { pop(); S.paused ? S.resume() : S.pause(); syncPlay(); return; }
+    $("replayBtn").onclick();
+  };
+  function syncPlay() {
+    const S = window.RitkulStroke, drawing = S && S.playing && !S.paused;
+    const want = drawing ? "pause-fill" : "play-fill";
+    const b = $("playBtn");
+    if (b.dataset.ic !== want) { b.dataset.ic = want; b.innerHTML = icon(want); b.setAttribute("aria-label", drawing ? "Pausa pennan" : "Se pennan rita igen"); }
+  }
+  setInterval(() => { if ($("draw").classList.contains("active")) syncPlay(); }, 200);
+
+  // Tempo: Lugnt (långsam penna) eller Snabbt. Lätt-motiv börjar lugnt om man inte valt själv.
+  const calm = () => { const t = localStorage.getItem("ritkul-tempo"); return t ? t === "lugnt" : !!(animal && animal.level === "latt"); };
+  function renderTempo() {
+    const c = calm();
+    $("tempoBtn").innerHTML = `${icon(c ? "hourglass-medium-fill" : "rabbit-fill")}<span>${c ? "Lugnt" : "Snabbt"}</span>`;
+  }
+  $("tempoBtn").onclick = () => { pop(); localStorage.setItem("ritkul-tempo", calm() ? "snabbt" : "lugnt"); renderTempo(); $("replayBtn").onclick(); };
   $("replayBtn").onclick = () => {
     pop();
     if (step >= 0) { renderImage(animal.steps[step].img, step > 0 ? animal.steps[step - 1].img : null); say(animal.steps[step].say); }

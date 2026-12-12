@@ -155,7 +155,7 @@ function pencilAt(path, p) {
 }
 
 function frame(now) {
-  if (!anim) return;
+  if (!anim || anim.paused) return;
   const { start, dur, path } = anim;
   const raw = (now - start) / dur;
   const p = Math.min(1, Math.max(0, raw));
@@ -212,5 +212,12 @@ window.RitkulStroke = {
     strokeMat.uniforms.uProgress.value = 0;
     renderer.render(scene, camera);
   },
+  // Paus: pennan stannar där den är tills man trycker igen
+  pause() { if (anim && !anim.paused) { anim.paused = performance.now(); } },
+  resume() {
+    if (anim && anim.paused) { anim.start += performance.now() - anim.paused; anim.paused = 0; requestAnimationFrame(frame); }
+  },
+  get playing() { return !!anim; },
+  get paused() { return !!(anim && anim.paused); },
   ready: true,
 };
