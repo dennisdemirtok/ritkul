@@ -129,15 +129,19 @@ const IMAGE_LESSONS = [
     "a beautiful realistic butterfly seen from above with wings spread, symmetrical, slim body, two antennae with tips, large upper wings and smaller lower wings with vein lines, spots and decorative patterns",
     [
       [O, "Rita en smal kropp i mitten", "the slim body"],
-      [O, "Rita ett litet huvud och två antenner", "the small head and two antennae"],
-      [O, "Rita den vänstra övre vingen", "the left upper wing outline"],
-      [O, "Rita den högra övre vingen likadant", "the right upper wing outline"],
-      [O, "Rita de två nedre vingarna", "both lower wing outlines"],
-      [D, "Rita ådrorna i vingarna", "the vein lines in all wings"],
-      [M, "Rita en kant längs vingarnas ytterkant", "the decorative border along the wing edges"],
-      [M, "Lägg till prickar, likadant på båda sidor", "the spots, symmetrical"],
-      [M, "Rita små ränder på kroppen", "small segment lines on the body"],
-      [S, "Skugga lätt vid kroppen och kanterna", "light soft shading"],
+      [O, "Rita ett litet huvud och två antenner", "the small head"],
+      [O, "Rita de två stora vingarna upptill", "the left upper wing outline"],
+      [O, "Rita den vänstra nedre vingen", "the left lower wing outline"],
+      [O, "Rita den högra nedre vingen", "the right lower wing outline"],
+      [O, "Rita ådrorna i vingarna på ena sidan", "the vein lines in the upper wings"],
+      [O, "Rita ådrorna i vingarna på andra sidan", "the vein lines in the upper wings"],
+      [M, "Rita en kant längs de nedre vingarna", "the decorative border along the edges of the upper wings"],
+      [M, "Rita prickar på de övre vingarna", "the decorative border along the edges of the lower wings"],
+      [M, "Rita prickar på de nedre vingarna", "the spots on the upper wings"],
+      [M, "Rita små ränder på kroppen", "the spots on the lower wings"],
+      [S, "Skugga de övre vingarna", "the small segment lines on the body"],
+      [S, "Skugga de nedre vingarna", "shading"],
+      [S, "Skugga kroppen", "shading"],
       [S, "Gör mönstret mörkare så vingarna lyser", "final"],
     ]),
   L("elefant", "Elefant", "elefanten", "En liten elefantunge med stora öron.",
@@ -485,7 +489,7 @@ const IMAGE_LESSONS = [
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
-const SPLIT_SHADING = ["fjaril", "kanin", "panda"];
+const SPLIT_SHADING = ["kanin", "panda"];
 IMAGE_LESSONS.forEach(l => {
   if (!SPLIT_SHADING.includes(l.id)) return;
   let first = true;
