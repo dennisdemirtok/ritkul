@@ -404,3 +404,6 @@ img.thumb { object-fit: contain; background: #fff; }
 .pen-clear.arm { background: var(--accent, #e0342f); border-color: var(--accent, #e0342f); color: #fff; }
 .pen-clear.arm span::after { content: "?"; }
 #ink.on.erasing { cursor: cell; }
+#draw:not(.color-mode) #fillBtn { display: none; }
+#draw.color-mode .float-tr { display: none; }
+#draw.color-mode #pencil { display: none; }

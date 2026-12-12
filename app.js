@@ -291,6 +291,7 @@
   }
   window.addEventListener("resize", () => {
     if (!$("draw").classList.contains("active")) return;
+    if (colorMode) { size = 0; sizeSheet(); actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size); return; }
     size = 0; sizeSheet();
     if (step >= 0) renderImage(animal.steps[step].img, null); else renderImage(finalImg(animal), null);
   });
@@ -392,6 +393,7 @@
 
   $("nextBtn").onclick = () => {
     pop();
+    if (colorMode) { finishColor(); return; }
     if (step < 0) { const i = chapters.findIndex(c => doneSteps(animal) <= c.to); startChapter(i < 0 ? 0 : i); return; }
     setDone(animal, step + 1);
     if (step >= chapterEnd) { openPath(animal, { justFinished: true }); return; }
@@ -438,7 +440,7 @@
     pop();
     if (step >= 0) { renderImage(animal.steps[step].img, step > 0 ? animal.steps[step - 1].img : null); say(animal.steps[step].say); }
   };
-  $("drawBack").onclick = () => { hush(); openPath(animal); };
+  $("drawBack").onclick = () => { hush(); if (colorMode) finishColor(); else openPath(animal); };
 
   /* ================= Rita på skärmen ================= */
   let strokes = [], cur = null;
@@ -448,8 +450,9 @@
     size: +(localStorage.getItem("ritkul-pen-size") || 1),
     color: localStorage.getItem("ritkul-pen-color") || PEN_COLORS[0],
     smooth: localStorage.getItem("ritkul-pen-smooth") !== "av",
-    erase: false,
+    tool: "pen",  // pen | erase | fill
   };
+  let colorMode = false, lastRated = null;
   let cleared = null;  // det som suddades bort med "Börja om", så Ångra kan ta tillbaka det
   function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); saveInk(); }
   // Pågående skärmteckning sparas per motiv, så den finns kvar om sidan laddas om.
@@ -457,7 +460,9 @@
   function saveInk() {
     if (!animal) return;
     const all = inkStore();
-    if (strokes.length) all[animal.id] = strokes.map(t => ({ w: t.w, c: t.c, p: t.p.map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]) }));
+    const r4 = v => +v.toFixed(4);
+    if (strokes.length) all[animal.id] = strokes.map(t => t.f ? { f: 1, c: t.c, x: r4(t.x), y: r4(t.y) }
+      : { w: t.w, c: t.c, e: t.e, p: t.p.map(([x, y]) => [r4(x), r4(y)]) });
     else delete all[animal.id];
     try { localStorage.setItem("ritkul-ink", JSON.stringify(all)); } catch {}
   }
@@ -465,6 +470,7 @@
   function strokeWidth() { return Math.max(2, size / 260) * PEN_SIZES[pen.size]; }
   // Rita ett streck med mjuka kurvor genom mittpunkterna. black=true används när teckningen ska bedömas.
   function drawStroke(s, c = actxInk, sz = size, black = false) {
+    if (s.f) { if (!black) floodFill(c, s.x * sz, s.y * sz, s.c); return; }
     c.globalCompositeOperation = s.e && !black ? "destination-out" : "source-over";
     c.strokeStyle = s.e ? "#fff" : black ? "#000" : (s.c || PEN_COLORS[0]); c.lineWidth = Math.max(s.w * sz, black ? 2 : 0);
     c.lineCap = "round"; c.lineJoin = "round";
@@ -494,13 +500,44 @@
     out.push(q[q.length - 1]);
     return out;
   }
+  // Hinken: fyll det område man trycker i. Färgen läggs under linjerna så kanterna blir fina.
+  function floodFill(c, fx, fy, hex) {
+    const W = c.canvas.width, H = c.canvas.height, x0 = Math.floor(fx), y0 = Math.floor(fy);
+    if (x0 < 0 || y0 < 0 || x0 >= W || y0 >= H) return;
+    const img = c.getImageData(0, 0, W, H), d = img.data;
+    const R = parseInt(hex.slice(1, 3), 16), G = parseInt(hex.slice(3, 5), 16), B = parseInt(hex.slice(5, 7), 16);
+    const s0 = (y0 * W + x0) * 4, tr = d[s0], tg = d[s0 + 1], tb = d[s0 + 2], ta = d[s0 + 3];
+    const like = (i) => ta < 60 ? d[i + 3] < 60 : Math.abs(d[i] - tr) + Math.abs(d[i + 1] - tg) + Math.abs(d[i + 2] - tb) + Math.abs(d[i + 3] - ta) < 90;
+    const reg = new Uint8Array(W * H), st = [y0 * W + x0]; reg[y0 * W + x0] = 1;
+    while (st.length) {
+      const q = st.pop(), x = q % W, y = (q - x) / W;
+      const nb = [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1];
+      for (const n of nb) if (n >= 0 && !reg[n] && like(n * 4)) { reg[n] = 1; st.push(n); }
+    }
+    // Väx 2 px så färgen når in under linjens kant
+    let grow = reg;
+    for (let k = 0; k < 2; k++) {
+      const g = grow.slice();
+      for (let q = 0; q < W * H; q++) if (grow[q]) { const x = q % W; if (x > 0) g[q - 1] = 1; if (x < W - 1) g[q + 1] = 1; if (q >= W) g[q - W] = 1; if (q < W * H - W) g[q + W] = 1; }
+      grow = g;
+    }
+    for (let q = 0; q < W * H; q++) if (grow[q]) {
+      const i = q * 4, a = reg[q] && ta >= 60 ? 0 : d[i + 3] / 255;  // byt färg i en redan fylld yta, annars lägg under
+      d[i] = d[i] * a + R * (1 - a); d[i + 1] = d[i + 1] * a + G * (1 - a); d[i + 2] = d[i + 2] * a + B * (1 - a); d[i + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+  }
+  const baseCv = document.createElement("canvas");
+  function snapBase() { baseCv.width = ink.width; baseCv.height = ink.height; baseCv.getContext("2d").drawImage(ink, 0, 0); }
+  function drawLive() { actxInk.clearRect(0, 0, ink.width, ink.height); actxInk.drawImage(baseCv, 0, 0); if (cur) drawStroke(cur); }
   function redrawInk() { actxInk.clearRect(0, 0, ink.width, ink.height); strokes.forEach(s => drawStroke(s)); }
   function renderPen() {
     document.querySelectorAll("#penBar [data-size]").forEach(b => b.classList.toggle("on", +b.dataset.size === pen.size));
     document.querySelectorAll("#penBar [data-color]").forEach(b => b.classList.toggle("on", b.dataset.color === pen.color));
     $("smoothBtn").classList.toggle("on", pen.smooth);
-    $("eraseBtn").classList.toggle("on", pen.erase);
-    ink.classList.toggle("erasing", pen.erase);
+    $("eraseBtn").classList.toggle("on", pen.tool === "erase");
+    $("fillBtn").classList.toggle("on", pen.tool === "fill");
+    ink.classList.toggle("erasing", pen.tool === "erase");
     document.querySelectorAll("#penBar .dot").forEach(d => { d.style.background = pen.color; });
   }
   (function buildPen() {
@@ -515,10 +552,11 @@
     PEN_COLORS.forEach(col => {
       const b = document.createElement("button"); b.className = "pen-color"; b.dataset.color = col; b.style.background = col;
       b.setAttribute("aria-label", "Färg");
-      b.onclick = () => { pen.erase = false; pen.color = col; localStorage.setItem("ritkul-pen-color", col); renderPen(); };
+      b.onclick = () => { if (pen.tool === "erase") pen.tool = "pen"; pen.color = col; localStorage.setItem("ritkul-pen-color", col); renderPen(); };
       bar.insertBefore(b, $("eraseBtn"));
     });
-    $("eraseBtn").onclick = () => { pen.erase = !pen.erase; renderPen(); };
+    $("eraseBtn").onclick = () => { pen.tool = pen.tool === "erase" ? "pen" : "erase"; renderPen(); };
+    $("fillBtn").onclick = () => { pen.tool = pen.tool === "fill" ? "pen" : "fill"; renderPen(); };
     $("smoothBtn").onclick = () => { pen.smooth = !pen.smooth; localStorage.setItem("ritkul-pen-smooth", pen.smooth ? "pa" : "av"); renderPen(); };
     renderPen();
   })();
@@ -527,17 +565,19 @@
     if (mode !== "screen" || step < 0) return;
     ink.setPointerCapture(e.pointerId);
     cleared = null;
-    cur = pen.erase ? { w: Math.max(strokeWidth() * 4, size / 45) / size, e: 1, p: [rel(e)] } : { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
+    if (pen.tool === "fill") { const [x, y] = rel(e); strokes.push({ f: 1, c: pen.color, x, y }); floodFill(actxInk, x * size, y * size, pen.color); saveInk(); return; }
+    snapBase();
+    cur = pen.tool === "erase" ? { w: Math.max(strokeWidth() * 4, size / 45) / size, e: 1, p: [rel(e)] } : { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
     strokes.push(cur);
-    drawStroke(cur);
+    drawLive();
   });
   ink.addEventListener("pointermove", (e) => {
     if (!cur) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     evs.forEach(ev => cur.p.push(rel(ev)));
-    redrawInk();
+    drawLive();
   });
-  const endStroke = () => { if (!cur) return; if (pen.smooth) { cur.p = smoothPts(cur.p); redrawInk(); } cur = null; saveInk(); };
+  const endStroke = () => { if (!cur) return; if (pen.smooth) { cur.p = smoothPts(cur.p); drawLive(); } cur = null; saveInk(); };
   ink.addEventListener("pointerup", endStroke);
   ink.addEventListener("pointercancel", endStroke);
   $("undoBtn").onclick = () => {
@@ -554,6 +594,48 @@
     const keep = strokes; clearInk(); cleared = keep;
   };
 
+
+  /* ================= Färglägg själv ================= */
+  function colorRender(W) {
+    const c = document.createElement("canvas"); c.width = c.height = W;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, W); x.drawImage(ink, 0, 0, W, W);
+    return c;
+  }
+  $("colorBtn").onclick = () => {
+    pop(); hush();
+    colorMode = true;
+    $("doneSheet").classList.add("hidden");
+    show("draw"); sizeSheet();
+    $("draw").classList.add("color-mode", "screen-mode");
+    actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size); actxGlow.clearRect(0, 0, size, size);
+    if (window.RitkulStroke) RitkulStroke.stop();
+    setTip("Färg", "Färglägg din teckning!", "Klar!");
+    $("tipHint").textContent = "Välj en färg. Tryck med hinken för att fylla, eller måla med pennan.";
+    $("tipDots").innerHTML = "";
+    ["prevBtn", "playBtn"].forEach(id => $(id).classList.add("hidden"));
+    $("undoBtn").classList.remove("hidden");
+    ink.classList.add("on"); $("penBar").classList.remove("hidden");
+    if (pen.color === PEN_COLORS[0]) pen.color = PEN_COLORS[1];
+    pen.tool = "fill"; renderPen(); redrawInk();
+  };
+  function finishColor() {
+    colorMode = false;
+    $("draw").classList.remove("color-mode");
+    ["prevBtn", "playBtn"].forEach(id => $(id).classList.remove("hidden"));
+    pen.tool = "pen"; renderPen();
+    openPath(animal);
+    showDone();
+    colorRender(1200).toBlob(async (blob) => {
+      $("doneImg").src = URL.createObjectURL(blob);
+      $("doneTitle").textContent = "Vilket fint konstverk!";
+      if (lastRated && lastRated.lesson === animal.id) {
+        lastRated = { ...lastRated, blob }; await dbPut(lastRated); buildMine();
+        $("rateBtn").classList.add("hidden");
+        starRow(lastRated.stars, $("doneStars")); $("doneStars").classList.remove("hidden");
+        $("doneText").textContent = "Den färglagda teckningen är sparad i Mina teckningar.";
+      }
+    }, "image/png");
+  }
 
   /* ================= Mina teckningar, stjärnor och klistermärken ================= */
   // Teckningarna sparas i webbläsaren (IndexedDB), inget skickas någonstans.
@@ -687,6 +769,7 @@
 
     const d = { id: Date.now() + "-" + animal.id, motif: animal.base || animal.id, lesson: animal.id, name: animal.name, date: Date.now(), stars, score: Math.round(f * 100), blob };
     await dbPut(d);
+    if (!photo) lastRated = d;
     const after = starTotal(await dbAll());
     $("doneTitle").textContent = { 3: "Wow!", 2: "Snyggt!", 1: "Bra kämpat!" }[stars];
     starRow(stars, $("doneStars")); $("doneStars").classList.remove("hidden");
@@ -720,7 +803,8 @@
   $("rateBtn").onclick = () => {
     const c = document.createElement("canvas"); c.width = 1024; c.height = 1024;
     const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); strokes.forEach(st => drawStroke(st, x, 1024, true));
-    c.toBlob(b => rate(b, c, false), "image/png");
+    // Stjärnorna räknas på linjerna (svart), men bilden som sparas är den med färg.
+    colorRender(1024).toBlob(b => rate(b, c, false), "image/png");
     $("rateBtn").classList.add("hidden");
   };
 
@@ -765,6 +849,7 @@
     $("photoBtn").classList.toggle("hidden", onScreen);
     $("photoBtn").childNodes[1].textContent = "Fota din teckning";
     $("rateBtn").classList.toggle("hidden", !onScreen);
+    $("colorBtn").classList.toggle("hidden", !onScreen);
     $("saveBtn").classList.toggle("hidden", !onScreen);
     $("doneSheet").classList.remove("hidden");
     confetti(); chime();
