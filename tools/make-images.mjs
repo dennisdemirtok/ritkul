@@ -5,7 +5,7 @@
 // Så blir stegen exakt i linje med varandra:
 //  1. Den färdiga teckningen (sista steget) genereras från text.
 //  2. Den rena linjeteckningen (sista steget före Skuggning) görs genom att ta bort skuggningen ur den.
-//  3. Varje tidigare linjesteg görs genom att sudda bort allt som ännu inte ritats ur linjeteckningen.
+//  3. Varje tidigare linjesteg görs baklänges: steget efter, minus just det som det steget lägger till.
 //  4. Skugg- och färgsteg görs från den färdiga teckningen med bara den skuggning/färg som hunnit läggas på.
 import fs from "node:fs";
 import path from "node:path";
@@ -75,10 +75,10 @@ async function lesson(l) {
   await job(n - 1, `${LESSON_STYLE}\nSubject: ${l.final}.`);
   await job(lineIdx, `Edit this pencil drawing: remove ALL shading, tone and colour so only the clean outline drawing remains, with every line, detail and pattern line still there. Pure white paper. ${KEEP}`, file(n - 1));
 
-  const lineJobs = [];
-  for (let i = 0; i < lineIdx; i++) {
-    const parts = l.steps.slice(0, i + 1).map(s => s.add).join("; ");
-    lineJobs.push(job(i, `Edit this pencil line drawing. It is step ${i + 1} of a step-by-step drawing lesson. Keep ONLY these parts: ${parts}. Erase every other line completely so that area is clean white paper. No shading. ${KEEP}`, file(lineIdx)));
+  // Linjestegen tas fram baklänges, en borttagning i taget, så att inget hoppar in och ut mellan stegen.
+  for (let i = lineIdx - 1; i >= 0; i--) {
+    const remove = l.steps[i + 1].add;
+    await job(i, `Edit this pencil line drawing. Erase ONLY this part: ${remove}. Leave clean white paper where it was. Every other line stays exactly as it is, pixel for pixel. No shading. ${KEEP}`, file(i + 1));
   }
   const toneJobs = [];
   for (let i = lineIdx + 1; i < n - 1; i++) {
@@ -86,11 +86,11 @@ async function lesson(l) {
     const hasColour = l.steps.slice(lineIdx + 1, i + 1).some(s => s.ch === "Färg");
     toneJobs.push(job(i, `Edit this drawing to show an earlier stage of the drawing lesson. Keep the complete outline drawing. Keep only this much shading and colour: ${tones}. ${hasColour ? "" : "Remove all colour, everything is grey graphite. "}Anything beyond that stays unshaded white paper. ${KEEP}`, file(n - 1)));
   }
-  await Promise.all([...lineJobs, ...toneJobs]);
+  await Promise.all(toneJobs);
 }
 
 const queue = [...lessons];
-await Promise.all(Array.from({ length: 2 }, async () => {
+await Promise.all(Array.from({ length: 3 }, async () => {
   while (queue.length) {
     const l = queue.shift();
     try { await lesson(l); console.log(`✓ ${l.id}`); } catch (e) { console.error(`✗ ${l.id}: ${e.message}`); }
