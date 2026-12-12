@@ -382,6 +382,7 @@
     $("prevBtn").classList.toggle("hidden", step === ch.from);
     $("undoBtn").classList.toggle("hidden", mode !== "screen");
     ink.classList.toggle("on", mode === "screen");
+    $("penBar").classList.toggle("hidden", mode !== "screen");
     $("draw").classList.toggle("screen-mode", mode === "screen");
     renderImage(st.img, step > 0 ? animal.steps[step - 1].img : null);
     if (chapterSay && step === ch.from) say(chapterSay, st.say); else say(st.say);
@@ -439,21 +440,74 @@
 
   /* ================= Rita på skärmen ================= */
   let strokes = [], cur = null;
+  const PEN_SIZES = [0.55, 1.2, 3];
+  const PEN_COLORS = ["#2f2c2a", "#e0342f", "#f08a24", "#f5c400", "#2e9e4f", "#2f6fd6", "#8a5a2b", "#f06aa6"];
+  const pen = {
+    size: +(localStorage.getItem("ritkul-pen-size") || 1),
+    color: localStorage.getItem("ritkul-pen-color") || PEN_COLORS[0],
+    smooth: localStorage.getItem("ritkul-pen-smooth") !== "av",
+  };
   function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); }
-  function strokeWidth() { return Math.max(2, size / 260); }
-  function drawStroke(s) {
-    actxInk.strokeStyle = "#2f2c2a"; actxInk.lineWidth = s.w * size; actxInk.lineCap = "round"; actxInk.lineJoin = "round";
-    actxInk.beginPath();
-    s.p.forEach(([x, y], i) => (i ? actxInk.lineTo(x * size, y * size) : actxInk.moveTo(x * size, y * size)));
-    if (s.p.length === 1) actxInk.lineTo(s.p[0][0] * size + 0.1, s.p[0][1] * size);
-    actxInk.stroke();
+  function strokeWidth() { return Math.max(2, size / 260) * PEN_SIZES[pen.size]; }
+  // Rita ett streck med mjuka kurvor genom mittpunkterna. black=true används när teckningen ska bedömas.
+  function drawStroke(s, c = actxInk, sz = size, black = false) {
+    c.strokeStyle = black ? "#000" : (s.c || PEN_COLORS[0]); c.lineWidth = Math.max(s.w * sz, black ? 2 : 0);
+    c.lineCap = "round"; c.lineJoin = "round";
+    const P = s.p.map(([x, y]) => [x * sz, y * sz]);
+    c.beginPath(); c.moveTo(P[0][0], P[0][1]);
+    if (P.length === 1) c.lineTo(P[0][0] + 0.1, P[0][1]);
+    else if (P.length === 2) c.lineTo(P[1][0], P[1][1]);
+    else {
+      for (let i = 1; i < P.length - 1; i++) c.quadraticCurveTo(P[i][0], P[i][1], (P[i][0] + P[i + 1][0]) / 2, (P[i][1] + P[i + 1][1]) / 2);
+      c.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
+    }
+    c.stroke();
   }
-  function redrawInk() { actxInk.clearRect(0, 0, ink.width, ink.height); strokes.forEach(drawStroke); }
+  // Jämna ut darriga streck: glidande medelvärde (ändpunkterna ligger kvar) och sedan glesa ut punkterna.
+  function smoothPts(p) {
+    if (p.length < 4) return p;
+    let q = p;
+    for (let k = 0; k < 3; k++) q = q.map((pt, i) => {
+      if (i === 0 || i === q.length - 1) return pt;
+      let sx = 0, sy = 0, n = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(q.length - 1, i + 3); j++) { sx += q[j][0]; sy += q[j][1]; n++; }
+      return [sx / n, sy / n];
+    });
+    const out = [q[0]];
+    for (let i = 1; i < q.length - 1; i++) { const l = out[out.length - 1]; if (Math.hypot(q[i][0] - l[0], q[i][1] - l[1]) > 0.004) out.push(q[i]); }
+    out.push(q[q.length - 1]);
+    return out;
+  }
+  function redrawInk() { actxInk.clearRect(0, 0, ink.width, ink.height); strokes.forEach(s => drawStroke(s)); }
+  function renderPen() {
+    document.querySelectorAll("#penBar [data-size]").forEach(b => b.classList.toggle("on", +b.dataset.size === pen.size));
+    document.querySelectorAll("#penBar [data-color]").forEach(b => b.classList.toggle("on", b.dataset.color === pen.color));
+    $("smoothBtn").classList.toggle("on", pen.smooth);
+    document.querySelectorAll("#penBar .dot").forEach(d => { d.style.background = pen.color; });
+  }
+  (function buildPen() {
+    const bar = $("penBar");
+    PEN_SIZES.forEach((m, i) => {
+      const b = document.createElement("button"); b.className = "pen-size"; b.dataset.size = i;
+      b.setAttribute("aria-label", ["Tunn penna", "Mellan penna", "Tjock penna"][i]);
+      const d = document.createElement("span"); d.className = "dot"; d.style.width = d.style.height = (6 + i * 7) + "px"; b.appendChild(d);
+      b.onclick = () => { pen.size = i; localStorage.setItem("ritkul-pen-size", i); renderPen(); };
+      bar.insertBefore(b, $("penSep"));
+    });
+    PEN_COLORS.forEach(col => {
+      const b = document.createElement("button"); b.className = "pen-color"; b.dataset.color = col; b.style.background = col;
+      b.setAttribute("aria-label", "Färg");
+      b.onclick = () => { pen.color = col; localStorage.setItem("ritkul-pen-color", col); renderPen(); };
+      bar.insertBefore(b, $("smoothBtn"));
+    });
+    $("smoothBtn").onclick = () => { pen.smooth = !pen.smooth; localStorage.setItem("ritkul-pen-smooth", pen.smooth ? "pa" : "av"); renderPen(); };
+    renderPen();
+  })();
   const rel = (e) => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
   ink.addEventListener("pointerdown", (e) => {
     if (mode !== "screen" || step < 0) return;
     ink.setPointerCapture(e.pointerId);
-    cur = { w: strokeWidth() / size, p: [rel(e)] };
+    cur = { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
     strokes.push(cur);
     drawStroke(cur);
   });
@@ -463,7 +517,7 @@
     evs.forEach(ev => cur.p.push(rel(ev)));
     redrawInk();
   });
-  const endStroke = () => { cur = null; };
+  const endStroke = () => { if (cur && pen.smooth) { cur.p = smoothPts(cur.p); redrawInk(); } cur = null; };
   ink.addEventListener("pointerup", endStroke);
   ink.addEventListener("pointercancel", endStroke);
   $("undoBtn").onclick = () => { pop(); strokes.pop(); redrawInk(); };
@@ -633,7 +687,7 @@
   };
   $("rateBtn").onclick = () => {
     const c = document.createElement("canvas"); c.width = 1024; c.height = 1024;
-    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); x.drawImage(ink, 0, 0, 1024, 1024);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); strokes.forEach(st => drawStroke(st, x, 1024, true));
     c.toBlob(b => rate(b, c, false), "image/png");
     $("rateBtn").classList.add("hidden");
   };

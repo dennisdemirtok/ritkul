@@ -382,3 +382,21 @@ img.thumb { object-fit: contain; background: #fff; }
   outline: 2px solid rgba(225, 44, 44, .35);
 }
 @media (max-width: 700px) { .tgl span { display: none; } .tgl { padding: 0 10px; } }
+
+/* Pennval när man ritar på skärmen */
+.pen-bar {
+  position: absolute; left: 20px; top: 50%; transform: translateY(-50%); z-index: 5;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px;
+  background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink);
+}
+.pen-bar.hidden { display: none; }
+.pen-size, .pen-color { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; display: grid; place-items: center; background: transparent; }
+.pen-size .dot { display: block; border-radius: 50%; }
+.pen-size.on { border-color: var(--ink); }
+.pen-color { width: 30px; height: 30px; border: 3px solid var(--paper); box-shadow: 0 0 0 2px rgba(0,0,0,.15); }
+.pen-color.on { box-shadow: 0 0 0 3px var(--ink); }
+.pen-sep { width: 26px; height: 3px; background: var(--ink); border-radius: 2px; opacity: .25; }
+.pen-smooth { display: flex; flex-direction: column; align-items: center; font-size: 11px; font-weight: 700; padding: 4px; border-radius: 10px; border: 2px solid var(--ink); background: var(--paper); opacity: .6; }
+.pen-smooth .ic { font-size: 20px; }
+.pen-smooth.on { background: var(--ink); color: var(--paper); opacity: 1; }
+@media (max-width: 700px) { .pen-bar { left: 8px; gap: 5px; padding: 8px 5px; } .pen-size { width: 32px; height: 32px; } .pen-color { width: 24px; height: 24px; } }
