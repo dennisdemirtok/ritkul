@@ -282,6 +282,60 @@ const IMAGE_LESSONS = [
       [D, "Rita fötterna och ett äpple", "the little feet and the apple"],
       [S, "Skugga lätt. Nu är igelkotten klar!", "final"],
     ]),
+  // ---- Tecknade lätta versioner: få, tjocka och hela linjer, stora enkla former, 5 steg ----
+  L("katt-enkel", "Katt", "katten", "En enkel tecknad katt.",
+    "a cute simple cartoon kitten sitting and facing the viewer: a big round head, two pointed ears, a round body, two front paws, a curled tail, big eyes, a small nose, a smile and whiskers",
+    [
+      [O, "Rita en stor cirkel för huvudet", "the big round head"],
+      [O, "Lägg till två spetsiga öron", "the two pointed ears"],
+      [O, "Rita en rund kropp under huvudet", "the round body"],
+      [D, "Rita tassarna och svansen", "the two front paws and the curled tail"],
+      [D, "Rita ögon, nos, mun och morrhår", "the eyes, the nose, the mouth and the whiskers"],
+    ]),
+  L("hund-enkel", "Hund", "hunden", "En enkel tecknad valp.",
+    "a cute simple cartoon puppy sitting and facing the viewer: a big round head, two floppy ears, a round body, two front paws, a short wagging tail, big eyes, a round nose and a happy mouth with a little tongue",
+    [
+      [O, "Rita en stor cirkel för huvudet", "the big round head"],
+      [O, "Lägg till två hängande öron", "the two floppy ears"],
+      [O, "Rita en rund kropp under huvudet", "the round body"],
+      [D, "Rita tassarna och svansen", "the two front paws and the tail"],
+      [D, "Rita ögon, nos och en glad mun", "the eyes, the nose and the happy mouth with the tongue"],
+    ]),
+  L("kanin-enkel", "Kanin", "kaninen", "En enkel tecknad kanin.",
+    "a cute simple cartoon bunny sitting and facing the viewer: a round head, two long upright ears, a round body, two front paws, two big feet, big eyes, a small nose and whiskers",
+    [
+      [O, "Rita ett runt huvud", "the round head"],
+      [O, "Lägg till två långa öron", "the two long ears"],
+      [O, "Rita kroppen, tassarna och de stora fötterna", "the round body, the front paws and the big feet"],
+      [D, "Rita ögon, nos och morrhår", "the eyes, the nose and the whiskers"],
+    ]),
+  L("fagel-enkel", "Fågel", "fågeln", "En enkel tecknad fågel.",
+    "a cute simple cartoon round little bird in side view facing left, sitting on a simple branch: a round body, a small pointed beak, a wing, a short tail, two little feet, a round eye",
+    [
+      [O, "Rita en stor rund kropp", "the big round body"],
+      [O, "Lägg till en spetsig näbb", "the small pointed beak"],
+      [O, "Rita en vinge", "the wing"],
+      [D, "Rita stjärten och fötterna", "the short tail and the little feet"],
+      [D, "Rita ögat och en gren", "the round eye and the branch"],
+    ]),
+  L("fjaril-enkel", "Fjäril", "fjärilen", "En enkel tecknad fjäril.",
+    "a cute simple cartoon butterfly seen from above: a slim body with a round head, two big upper wings, two smaller lower wings, two antennae with round tips, a few big round spots on the wings",
+    [
+      [O, "Rita en smal kropp med ett runt huvud", "the slim body and the round head"],
+      [O, "Rita två stora vingar upptill", "the two big upper wings"],
+      [O, "Rita två mindre vingar nertill", "the two smaller lower wings"],
+      [D, "Lägg till två antenner", "the two antennae"],
+      [D, "Rita stora runda prickar på vingarna", "the big round spots on the wings"],
+    ]),
+  L("skoldpadda-enkel", "Sköldpadda", "sköldpaddan", "En enkel tecknad sköldpadda.",
+    "a cute simple cartoon turtle in side view facing left: a big dome shell with a rim, a round head, four short legs, a tiny tail, a round eye and a smile, a few big simple shapes on the shell",
+    [
+      [O, "Rita en stor kupol för skalet", "the big dome shell"],
+      [O, "Rita en kant längst ner på skalet", "the rim at the bottom of the shell"],
+      [O, "Lägg till ett runt huvud", "the round head"],
+      [D, "Rita fyra korta ben och en liten svans", "the four short legs and the tiny tail"],
+      [D, "Rita ögat, ett leende och rutor på skalet", "the eye, the smile and the big shapes on the shell"],
+    ]),
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
@@ -299,10 +353,11 @@ IMAGE_LESSONS.forEach(l => {
 
 // Nivåer. Lätta versioner återanvänder bilderna och stegen, men slutar innan mönster och skuggning.
 const LEVEL = { panda: "svar", tomte: "svar", nisse: "svar",
-  snogubbe: "latt", uggla: "latt", snigel: "latt", igelkott: "latt" };
+  snogubbe: "latt", uggla: "latt", snigel: "latt", igelkott: "latt",
+  "katt-enkel": "latt", "hund-enkel": "latt", "kanin-enkel": "latt", "fagel-enkel": "latt", "fjaril-enkel": "latt", "skoldpadda-enkel": "latt" };
 IMAGE_LESSONS.forEach(l => { l.level = LEVEL[l.id] || "mellan"; });
 // Lätt = en enda liten sak per steg, och bara formen och detaljerna (inget mönster, ingen skuggning).
-const EASY = ["fisk", "pepparkaksgubbe", "fjaril", "skoldpadda", "katt"];
+const EASY = ["fisk", "pepparkaksgubbe"];  // katt, fjäril och sköldpadda har egna tecknade versioner (*-enkel)
 EASY.slice().reverse().forEach(id => {
   const src = IMAGE_LESSONS.find(l => l.id === id);
   if (!src) return;
