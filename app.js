@@ -1,70 +1,30 @@
 (() => {
   "use strict";
-  const SVGNS = "http://www.w3.org/2000/svg";
+  const NS = "http://www.w3.org/2000/svg";
   const $ = (id) => document.getElementById(id);
-
-  const COLORS = ["#ff595e", "#ff924c", "#ffca3a", "#8ac926", "#2a9d8f", "#1982c4",
-                  "#6a4c93", "#ff8fab", "#8d5524", "#adb5bd", "#2b2d42", "#ffffff"];
-  const TRACE_RADIUS = 30;   // hur nära linjen fingret måste vara (i 500-skala)
-  const DONE_SHARE = 0.85;   // andel av linjen som måste följas
+  const INK = "#2f2c29";
+  const COLORS = ["#f28b82", "#fbbc75", "#fde68a", "#b7e4a7", "#8fd3c8", "#9ecbf5",
+                  "#b9a7f2", "#f6b5d0", "#c9a37c", "#a8a29e", "#6b7280", "#ffffff"];
 
   const paper = $("paper");
-  const fillLayer = $("fillLayer"), brushLayer = $("brushLayer"),
-        lineLayer = $("lineLayer"), guideLayer = $("guideLayer"), inkLayer = $("inkLayer");
-
-  let animal = null, step = 0, mode = "trace";      // trace | color
-  let samples = [], covered = [], guideEl = null;
-  let inkEl = null, inkPts = [], drawing = false, pointerId = null;
-  let currentColor = COLORS[0], tool = "fill";
-  let soundOn = localStorage.getItem("ritkul-sound") !== "off";
-
-  // ---------- Ljud & tal ----------
-  let audio = null;
-  function beep(freq = 660, dur = 0.12, type = "sine") {
-    if (!soundOn) return;
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = type; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.15, audio.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
-      o.connect(g); g.connect(audio.destination);
-      o.start(); o.stop(audio.currentTime + dur);
-    } catch (e) { /* inget ljud */ }
-  }
-  function chime() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18), i * 110)); }
-
-  let svVoice = null;
-  function pickVoice() {
-    if (!("speechSynthesis" in window)) return;
-    const vs = speechSynthesis.getVoices();
-    svVoice = vs.find(v => v.lang && v.lang.toLowerCase().startsWith("sv")) || null;
-  }
-  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  function say(text) {
-    if (!soundOn || !("speechSynthesis" in window) || !svVoice) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = svVoice; u.lang = svVoice.lang; u.rate = 0.95; u.pitch = 1.15;
-    speechSynthesis.speak(u);
-  }
-  function updateSoundBtn() { $("soundBtn").textContent = soundOn ? "🔊" : "🔇"; }
-  $("soundBtn").onclick = () => {
-    soundOn = !soundOn;
-    localStorage.setItem("ritkul-sound", soundOn ? "on" : "off");
-    updateSoundBtn();
-    if (soundOn) say("Ljudet är på");
+  const L = {
+    fill: $("fillLayer"), brush: $("brushLayer"), shade: $("shadeLayer"),
+    line: $("lineLayer"), guide: $("guideLayer"), ink: $("inkLayer"),
   };
-  updateSoundBtn();
 
-  // ---------- Hjälpfunktioner ----------
-  function el(tag, attrs = {}, parent) {
-    const n = document.createElementNS(SVGNS, tag);
-    for (const k in attrs) n.setAttribute(k, attrs[k]);
+  let mode = localStorage.getItem("ritkul-mode") || "paper";   // paper | screen
+  let soundOn = localStorage.getItem("ritkul-sound") !== "off";
+  let animal = null, step = 0, phase = "intro";               // intro | steps | done | color
+  let uid = 0;
+
+  /* ================= Hjälpfunktioner ================= */
+  function el(tag, attrs, parent) {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) for (const k in attrs) n.setAttribute(k, attrs[k]);
     if (parent) parent.appendChild(n);
     return n;
   }
-  function clear(g) { while (g.firstChild) g.removeChild(g.firstChild); }
+  const clear = (g) => { while (g.firstChild) g.removeChild(g.firstChild); };
   function toSvg(evt) {
     const pt = paper.createSVGPoint();
     pt.x = evt.clientX; pt.y = evt.clientY;
@@ -73,155 +33,307 @@
   const stars = () => JSON.parse(localStorage.getItem("ritkul-stars") || "{}");
   function giveStar(id) { const s = stars(); s[id] = true; localStorage.setItem("ritkul-stars", JSON.stringify(s)); }
 
-  // ---------- Startsida ----------
+  // Räkna ut en kvadratisk vy som passar djuret
+  const viewCache = {};
+  function viewFor(a) {
+    if (viewCache[a.id]) return viewCache[a.id];
+    const tmp = el("svg", { width: 0, height: 0, style: "position:absolute" }, document.body);
+    const g = el("g", {}, tmp);
+    a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
+    const b = g.getBBox();
+    tmp.remove();
+    const size = Math.max(b.width, b.height) + 60;
+    const v = [b.x + b.width / 2 - size / 2, b.y + b.height / 2 - size / 2, size, size];
+    viewCache[a.id] = v;
+    return v;
+  }
+
+  /* ================= Rita ett steg ================= */
+  // Skapar elementen för ett steg i angivna lager. Returnerar dem.
+  function drawStep(st, layers, svgRoot, extraClass) {
+    const out = [];
+    if (st.d) {
+      const p = el("path", {
+        d: st.d, class: "line" + (st.thin ? " thin" : "") + (extraClass ? " " + extraClass : ""),
+        fill: "none", stroke: INK, "stroke-width": st.thin ? 1.7 : 3.2,
+        "stroke-linecap": "round", "stroke-linejoin": "round",
+      }, layers.line);
+      out.push(p);
+    }
+    if (st.dots) st.dots.forEach(d => out.push(el("path", { d, class: "dot" + (extraClass ? " " + extraClass : ""), fill: INK }, layers.line)));
+    if (st.shade) {
+      let defs = svgRoot.querySelector("defs.local");
+      if (!defs) defs = el("defs", { class: "local" }, svgRoot);
+      const g = el("g", { opacity: 0.5 }, layers.shade);
+      st.shade.forEach(sh => {
+        const id = "s" + (++uid);
+        const grad = el("linearGradient", { id: id + "g", gradientUnits: "userSpaceOnUse",
+          x1: sh.from[0], y1: sh.from[1], x2: sh.to[0], y2: sh.to[1] }, defs);
+        el("stop", { offset: 0, "stop-color": "#fff", "stop-opacity": 1 }, grad);
+        el("stop", { offset: 1, "stop-color": "#fff", "stop-opacity": 0 }, grad);
+        const mask = el("mask", { id: id + "m", maskUnits: "userSpaceOnUse", x: -500, y: -500, width: 1500, height: 1500 }, defs);
+        el("path", { d: sh.d, fill: `url(#${id}g)` }, mask);
+        el("path", { d: sh.d, fill: "url(#hatch)", mask: `url(#${id}m)`, filter: "url(#pencil)" }, g);
+      });
+      out.push(g);
+    }
+    return out;
+  }
+
+  function renderAnimalInto(svg, a) {
+    const v = viewFor(a);
+    svg.setAttribute("viewBox", v.join(" "));
+    el("rect", { x: -500, y: -500, width: 1500, height: 1500, fill: "#fffdf9" }, svg);
+    const shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg);
+    a.steps.forEach(st => drawStep(st, { shade, line }, svg));
+  }
+
+  /* ================= Ljud & tal ================= */
+  let actx = null;
+  function tone(freq, dur = 0.12, vol = 0.08, type = "sine") {
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) { /* inget ljud */ }
+  }
+  const pop = () => tone(880, 0.1, 0.06, "triangle");
+  const chime = () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.07), i * 120));
+
+  let voice = null;
+  function pickVoice() {
+    const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    voice = vs.find(v => /^sv/i.test(v.lang)) || null;
+  }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function say(text) {
+    if (!soundOn || !voice) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang; u.rate = 0.95; u.pitch = 1.1;
+    speechSynthesis.speak(u);
+  }
+  function hush() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+
+  function renderSoundBtn() { $("soundBtn").textContent = soundOn ? "🔊" : "🔇"; }
+  $("soundBtn").onclick = () => {
+    soundOn = !soundOn;
+    localStorage.setItem("ritkul-sound", soundOn ? "on" : "off");
+    renderSoundBtn();
+    if (soundOn) { pop(); say("Ljudet är på"); }
+  };
+
+  /* ================= Startsida ================= */
+  function renderMode() {
+    document.querySelectorAll(".mode-opt").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  }
+  document.querySelectorAll(".mode-opt").forEach(b => b.onclick = () => {
+    mode = b.dataset.mode; localStorage.setItem("ritkul-mode", mode); renderMode(); pop();
+  });
+
   function buildHome() {
     const grid = $("animalGrid");
     grid.innerHTML = "";
     const s = stars();
-    ANIMALS.forEach((a) => {
+    ANIMALS.forEach(a => {
       const card = document.createElement("button");
       card.className = "animal-card";
       card.setAttribute("aria-label", "Rita " + a.name);
-      const svg = el("svg", { viewBox: "0 0 500 500" });
-      a.fills.forEach(f => el("path", { d: f.d, fill: f.fixed || f.color }, svg));
-      a.strokes.forEach(st => el("path", { d: st.d, fill: "none", stroke: "#2b2d42", "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg));
+      const svg = el("svg", { class: "thumb" });
+      renderAnimalInto(svg, a);
       card.appendChild(svg);
-      const name = document.createElement("div");
-      name.className = "name"; name.textContent = a.name;
-      card.appendChild(name);
-      if (s[a.id]) { const st = document.createElement("div"); st.className = "star"; st.textContent = "⭐"; card.appendChild(st); }
-      card.onclick = () => startAnimal(a);
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<span class="name">${a.name}</span><span class="meta">${a.steps.length} steg</span>`;
+      card.appendChild(row);
+      if (s[a.id]) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "⭐ Klar"; card.appendChild(b); }
+      card.onclick = () => openAnimal(a);
       grid.appendChild(card);
     });
   }
 
-  function show(id) {
-    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+  function show(id) { document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id)); }
+
+  /* ================= Ritsidan ================= */
+  function resetLayers() {
+    Object.values(L).forEach(clear);
+    const defs = paper.querySelector("defs.local");
+    if (defs) defs.remove();
   }
 
-  // ---------- Rita ----------
-  function startAnimal(a) {
-    animal = a; step = 0; mode = "trace";
-    [fillLayer, brushLayer, lineLayer, guideLayer, inkLayer].forEach(clear);
-    paper.classList.remove("coloring");
-    $("colorBar").classList.add("hidden");
-    $("celebrate").classList.add("hidden");
-    $("drawTitle").textContent = "Rita " + a.article + " " + a.name.toLowerCase();
-    // Ytorna läggs in direkt men vita, så att teckningen kan färgas sen.
-    a.fills.forEach((f, i) => {
-      const p = el("path", { d: f.d, fill: "#ffffff", class: "fill-shape", "data-i": i }, fillLayer);
-      p.style.visibility = "hidden";
-      if (!f.fixed) p.classList.add("tappable");
-    });
+  function openAnimal(a) {
+    animal = a; step = 0; phase = "intro";
+    paper.setAttribute("viewBox", viewFor(a).join(" "));
+    $("drawTitle").textContent = a.name;
     show("draw");
-    fitView(a);
-    beginStep();
+    renderIntro();
   }
 
-  // Zooma in så att djuret fyller ritytan
-  function fitView(a) {
-    const tmp = el("g", {}, guideLayer);
-    a.strokes.forEach(st => el("path", { d: st.d }, tmp));
-    const b = tmp.getBBox();
-    guideLayer.removeChild(tmp);
-    const size = Math.max(b.width, b.height) + 70;
-    const x = b.x + b.width / 2 - size / 2, y = b.y + b.height / 2 - size / 2;
-    paper.setAttribute("viewBox", `${x} ${y} ${size} ${size}`);
+  function setDock(which) {
+    $("stepDock").classList.toggle("hidden", which !== "step");
+    $("doneDock").classList.toggle("hidden", which !== "done");
+    $("colorDock").classList.toggle("hidden", which !== "color");
   }
 
-  function renderDots() {
-    const dots = $("dots"); dots.innerHTML = "";
-    animal.strokes.forEach((_, i) => {
-      const d = document.createElement("span");
-      if (mode === "color" || i < step) d.className = "done";
-      else if (i === step) d.className = "now";
-      dots.appendChild(d);
-    });
+  function renderIntro() {
+    resetLayers();
+    animal.steps.forEach(st => drawStep(st, L, paper));
+    $("intro").classList.remove("hidden");
+    $("stepCount").textContent = animal.steps.length + " steg";
+    $("progressBar").style.width = "0%";
+    setDock("none");
+    say("Så här blir " + animal.def + ". Tryck på börja rita!");
   }
+  $("startBtn").onclick = () => { $("intro").classList.add("hidden"); phase = "steps"; step = 0; pop(); renderStep(); };
 
-  function beginStep() {
-    clear(guideLayer); clear(inkLayer);
-    renderDots();
-    const st = animal.strokes[step];
-    guideEl = el("path", { d: st.d, class: "guide" }, guideLayer);
-    const len = guideEl.getTotalLength();
-    samples = [];
-    const n = Math.max(8, Math.ceil(len / 6));
-    for (let i = 0; i <= n; i++) samples.push(guideEl.getPointAtLength((len * i) / n));
-    covered = new Array(samples.length).fill(false);
-    const p0 = samples[0];
-    el("circle", { cx: p0.x, cy: p0.y, r: 12, class: "guide-start" }, guideLayer);
-    $("hint").textContent = (step === 0 ? "Följ den prickade linjen! " : "") + st.say;
+  function renderStep() {
+    resetLayers();
+    const n = animal.steps.length;
+    setDock("step");
+    $("stepCount").textContent = `Steg ${step + 1} av ${n}`;
+    $("progressBar").style.width = (step / n) * 100 + "%";
+    $("prevBtn").disabled = step === 0;
+    $("nextBtn").textContent = mode === "paper" ? (step === n - 1 ? "Klar" : "Nästa") : "Hoppa över";
+    for (let i = 0; i < step; i++) drawStep(animal.steps[i], L, paper);
+    const st = animal.steps[step];
+    $("hint").textContent = st.say;
     say(st.say);
+    if (mode === "paper") animateStep(st);
+    else startTracing(st);
   }
 
-  function markNear(p) {
-    const r2 = TRACE_RADIUS * TRACE_RADIUS;
-    for (let i = 0; i < samples.length; i++) {
-      if (covered[i]) continue;
-      const dx = samples[i].x - p.x, dy = samples[i].y - p.y;
-      if (dx * dx + dy * dy <= r2) covered[i] = true;
-    }
-  }
-
-  function share() { return covered.filter(Boolean).length / covered.length; }
-
-  function completeStep() {
-    const st = animal.strokes[step];
-    clear(inkLayer); clear(guideLayer);
-    const line = el("path", { d: st.d, class: "line pop" }, lineLayer);
-    setTimeout(() => line.classList.remove("pop"), 450);
-    // Visa ytor (t.ex. ögon) som hör till linjen som just ritats
-    revealFillsFor(st.d);
-    beep(520 + step * 60, 0.15, "triangle");
-    step++;
-    if (step < animal.strokes.length) setTimeout(beginStep, 350);
-    else setTimeout(startColoring, 450);
-  }
-
-  function revealFillsFor(d) {
-    animal.fills.forEach((f, i) => {
-      if (d.includes(f.d.replace(/ Z$/, "")) || f.d.replace(/ Z$/, "") === d) {
-        const p = fillLayer.querySelector(`[data-i="${i}"]`);
-        p.style.visibility = "visible";
-        if (f.fixed) p.setAttribute("fill", f.fixed);
+  // Visa hur steget ritas: linjen "ritas fram" i lila
+  function animateStep(st) {
+    const els = drawStep(st, L, paper, "current");
+    els.forEach(e => {
+      if (e.tagName === "path" && e.classList.contains("line")) {
+        const len = e.getTotalLength();
+        const dur = Math.min(2.2, 0.6 + len / 600);
+        e.style.strokeDasharray = len + " " + len;
+        e.style.strokeDashoffset = len;
+        e.getBoundingClientRect();
+        e.style.transition = `stroke-dashoffset ${dur}s ease-in-out, stroke .5s`;
+        e.style.strokeDashoffset = 0;
+      } else {
+        e.style.opacity = 0;
+        e.getBoundingClientRect();
+        e.style.transition = "opacity 1.2s ease";
+        e.style.opacity = e.tagName === "g" ? 0.5 : 1;
       }
     });
   }
 
-  // ---------- Färglägg ----------
-  function startColoring() {
-    mode = "color";
-    renderDots();
-    fillLayer.querySelectorAll(".fill-shape").forEach((p) => {
-      p.style.visibility = "visible";
-      const f = animal.fills[+p.dataset.i];
-      if (f.fixed) p.setAttribute("fill", f.fixed);
-    });
-    paper.classList.add("coloring");
-    $("colorBar").classList.remove("hidden");
-    $("hint").textContent = "Snyggt! Välj en färg och tryck på bilden";
-    chime();
-    say("Snyggt! Nu kan du färglägga " + (animal.id === "fjaril" ? "fjärilen" : animal.name.toLowerCase() + "en"));
-    setTool("fill");
+  function goNext() {
+    hush();
+    if (phase !== "steps") return;
+    step++;
+    if (step >= animal.steps.length) finish();
+    else { pop(); renderStep(); }
+  }
+  $("nextBtn").onclick = goNext;
+  $("prevBtn").onclick = () => { if (step > 0) { step--; renderStep(); } };
+  $("replayBtn").onclick = () => {
+    if (phase === "steps") renderStep();
+    else if (phase === "intro") renderIntro();
+  };
+
+  /* ================= Spåra på skärmen ================= */
+  let trace = null; // { samples, covered, radius, kind }
+  let drawing = false, pointerId = null, inkPath = null, inkPts = [];
+
+  function startTracing(st) {
+    const v = viewFor(animal);
+    const radius = 24 * v[2] / 500 + 6;
+    const samples = [];
+    if (st.shade) {
+      // Skugga: gnugga över ytan. Rutnät av punkter inuti ytan.
+      const preview = el("g", { opacity: 0.18 }, L.guide);
+      drawStep(st, { shade: preview, line: L.guide }, paper);
+      const shapes = st.shade.map(s => el("path", { d: s.d, fill: "none" }, L.guide));
+      shapes.forEach(shape => {
+        const b = shape.getBBox();
+        const stepSize = Math.max(8, Math.sqrt(b.width * b.height / 40));
+        for (let x = b.x; x <= b.x + b.width; x += stepSize)
+          for (let y = b.y; y <= b.y + b.height; y += stepSize) {
+            let inside = true;
+            try { const p = paper.createSVGPoint(); p.x = x; p.y = y; inside = shape.isPointInFill(p); } catch (e) { inside = true; }
+            if (inside) samples.push({ x, y });
+          }
+      });
+      trace = { samples, covered: samples.map(() => false), radius: radius * 1.3, need: 0.6, kind: "shade" };
+      if (!samples.length) { setTimeout(() => completeTrace(st), 300); return; }
+    } else {
+      const ds = st.d ? [st.d] : st.dots;
+      ds.forEach(d => {
+        const g = el("path", { d, class: "guide" }, L.guide);
+        const len = g.getTotalLength();
+        const n = Math.max(6, Math.ceil(len / 5));
+        for (let i = 0; i <= n; i++) samples.push(g.getPointAtLength(len * i / n));
+      });
+      const s0 = samples[0];
+      const dot = el("circle", { cx: s0.x, cy: s0.y, r: 7 * v[2] / 500 + 3, class: "guide-dot" }, L.guide);
+      animateGuideDot(dot, L.guide.querySelector(".guide"));
+      trace = { samples, covered: samples.map(() => false), radius, need: st.dots ? 0.5 : 0.82, kind: st.dots ? "dot" : "line" };
+    }
+    trace.step = st;
   }
 
+  function animateGuideDot(dot, path) {
+    const len = path.getTotalLength();
+    const t0 = performance.now();
+    const dur = Math.min(2400, 700 + len * 2);
+    function frame(t) {
+      if (!dot.isConnected) return;
+      const k = ((t - t0) % (dur + 900)) / dur;
+      if (k <= 1) {
+        const p = path.getPointAtLength(len * k);
+        dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); dot.setAttribute("opacity", 1);
+      } else dot.setAttribute("opacity", 0);
+      if (!drawing) requestAnimationFrame(frame);
+      else dot.setAttribute("opacity", 0);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function markNear(p) {
+    const r2 = trace.radius * trace.radius;
+    trace.samples.forEach((s, i) => {
+      if (trace.covered[i]) return;
+      const dx = s.x - p.x, dy = s.y - p.y;
+      if (dx * dx + dy * dy <= r2) trace.covered[i] = true;
+    });
+  }
+  const share = () => trace.covered.filter(Boolean).length / trace.covered.length;
+
+  function completeTrace(st) {
+    drawing = false;
+    trace = null;
+    clear(L.guide); clear(L.ink);
+    const els = drawStep(st, L, paper, "current");
+    els.forEach(e => { if (e.tagName === "g") { e.style.opacity = 0; e.getBoundingClientRect(); e.style.transition = "opacity .8s"; e.style.opacity = 0.5; } });
+    setTimeout(() => els.forEach(e => e.classList && e.classList.remove("current")), 350);
+    pop();
+    setTimeout(goNext, 650);
+  }
+
+  /* ================= Färglägga ================= */
+  let color = COLORS[0], tool = "fill";
   function buildPalette() {
     const pal = $("palette");
-    COLORS.forEach((c) => {
+    COLORS.forEach(c => {
       const b = document.createElement("button");
-      b.className = "swatch" + (c === currentColor ? " active" : "");
+      b.className = "swatch" + (c === color ? " active" : "");
       b.style.background = c;
       b.setAttribute("aria-label", "Färg");
-      b.onclick = () => {
-        currentColor = c;
-        pal.querySelectorAll(".swatch").forEach(s => s.classList.toggle("active", s === b));
-        beep(880, 0.06);
-      };
+      b.onclick = () => { color = c; pal.querySelectorAll(".swatch").forEach(s => s.classList.toggle("active", s === b)); pop(); };
       pal.appendChild(b);
     });
   }
-
   function setTool(t) {
     tool = t;
     $("fillTool").classList.toggle("active", t === "fill");
@@ -230,115 +342,149 @@
   $("fillTool").onclick = () => setTool("fill");
   $("brushTool").onclick = () => setTool("brush");
 
+  function startColoring() {
+    phase = "color";
+    setDock("color");
+    if (!L.fill.childNodes.length) {
+      (animal.fills || []).forEach(d => el("path", { d, class: "fill-shape", fill: "#ffffff" }, L.fill));
+    }
+    $("hint").textContent = "";
+    say("Välj en färg och tryck på bilden");
+    setTool("fill");
+  }
+  $("colorBtn").onclick = startColoring;
+  $("finishBtn").onclick = () => { phase = "done"; setDock("done"); };
+
   function fillAt(evt) {
-    const hit = document.elementsFromPoint(evt.clientX, evt.clientY)
-      .find(n => n.classList && n.classList.contains("tappable"));
-    if (hit) { hit.setAttribute("fill", currentColor); beep(740, 0.08); }
+    const hit = document.elementsFromPoint(evt.clientX, evt.clientY).find(n => n.classList && n.classList.contains("fill-shape"));
+    if (hit) { hit.setAttribute("fill", color); tone(660, 0.08, 0.05); }
   }
 
-  // ---------- Pekhändelser ----------
+  /* ================= Pekhändelser ================= */
   paper.addEventListener("pointerdown", (e) => {
     if (drawing) return;
+    if (phase === "color" && tool === "fill") { e.preventDefault(); fillAt(e); return; }
+    const tracing = phase === "steps" && mode === "screen" && trace;
+    if (!tracing && phase !== "color") return;
     e.preventDefault();
-    if (mode === "color" && tool === "fill") { fillAt(e); return; }
     drawing = true; pointerId = e.pointerId;
     try { paper.setPointerCapture(e.pointerId); } catch (_) {}
     const p = toSvg(e);
     inkPts = [p];
-    if (mode === "trace") {
-      inkEl = el("path", { class: "ink", d: `M${p.x},${p.y} l0.1,0` }, inkLayer);
-      markNear(p);
+    if (phase === "color") {
+      inkPath = el("path", { class: "brush", stroke: color, d: `M${p.x},${p.y} l0.1,0` }, L.brush);
     } else {
-      inkEl = el("path", { class: "brush", stroke: currentColor, d: `M${p.x},${p.y} l0.1,0` }, brushLayer);
+      inkPath = el("path", { class: trace.kind === "shade" ? "scribble" : "ink", d: `M${p.x},${p.y} l0.1,0` }, L.ink);
+      markNear(p);
     }
   });
 
   paper.addEventListener("pointermove", (e) => {
     if (!drawing || e.pointerId !== pointerId) return;
     e.preventDefault();
-    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    for (const ev of (evs.length ? evs : [e])) {
+    const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) {
       const p = toSvg(ev);
       inkPts.push(p);
-      if (mode === "trace") markNear(p);
+      if (phase === "steps" && trace) markNear(p);
     }
-    inkEl.setAttribute("d", "M" + inkPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L"));
-    if (mode === "trace" && share() >= DONE_SHARE) { drawing = false; completeStep(); }
+    inkPath.setAttribute("d", "M" + inkPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L"));
+    if (phase === "steps" && trace && share() >= trace.need) completeTrace(trace.step);
   });
 
   function endStroke(e) {
     if (!drawing || (e && e.pointerId !== pointerId)) return;
     drawing = false;
-    if (mode === "trace") {
-      if (share() >= DONE_SHARE) completeStep();
-      else if (share() > 0.3) $("hint").textContent = "Nästan! Fortsätt längs linjen";
+    if (phase === "steps" && trace) {
+      if (share() >= trace.need) completeTrace(trace.step);
+      else {
+        if (share() > 0.25) $("hint").textContent = "Nästan! Fortsätt längs linjen";
+        // starta om guidepricken
+        const dot = L.guide.querySelector(".guide-dot"), path = L.guide.querySelector(".guide");
+        if (dot && path) animateGuideDot(dot, path);
+      }
     }
   }
   paper.addEventListener("pointerup", endStroke);
   paper.addEventListener("pointercancel", endStroke);
 
-  // ---------- Knappar ----------
-  $("homeBtn").onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); buildHome(); show("home"); };
-  $("restartBtn").onclick = () => startAnimal(animal);
-  $("doneBtn").onclick = () => {
+  /* ================= Klar ================= */
+  function finish() {
+    phase = "done";
+    resetLayers();
+    animal.steps.forEach(st => drawStep(st, L, paper));
+    $("stepCount").textContent = "Klar!";
+    $("progressBar").style.width = "100%";
+    $("colorBtn").classList.toggle("hidden", false);
+    setDock("done");
     giveStar(animal.id);
-    celebrate();
-  };
-  $("saveBtn").onclick = saveImage;
+    confetti();
+    chime();
+    say("Bra jobbat! Vad fint du ritade " + animal.def);
+  }
 
-  function celebrate() {
+  function confetti() {
     const c = $("celebrate");
-    c.innerHTML = '<div class="msg">Bra jobbat! ⭐</div>';
+    c.innerHTML = "";
     c.classList.remove("hidden");
-    const bits = ["⭐", "🎉", "🌈", "💖", "✨", animal.emoji];
-    for (let i = 0; i < 28; i++) {
+    const cols = ["#5b4cf5", "#f28b82", "#fde68a", "#8fd3c8", "#f6b5d0", "#9ecbf5"];
+    for (let i = 0; i < 60; i++) {
       const s = document.createElement("div");
       s.className = "confetti";
-      s.textContent = bits[i % bits.length];
       s.style.left = Math.random() * 100 + "%";
-      s.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
-      s.style.animationDelay = Math.random() * 0.6 + "s";
+      s.style.background = cols[i % cols.length];
+      s.style.animationDuration = 2 + Math.random() * 2 + "s";
+      s.style.animationDelay = Math.random() * 0.5 + "s";
       c.appendChild(s);
     }
-    chime();
-    say("Bra jobbat!");
-    setTimeout(() => c.classList.add("hidden"), 3800);
+    setTimeout(() => c.classList.add("hidden"), 4600);
   }
+
+  $("homeBtn").onclick = () => { hush(); drawing = false; trace = null; buildHome(); show("home"); };
+  $("againBtn").onclick = $("homeBtn").onclick;
 
   function saveImage() {
     const clone = paper.cloneNode(true);
     clone.querySelector("#guideLayer").remove();
     clone.querySelector("#inkLayer").remove();
-    clone.setAttribute("width", 1000); clone.setAttribute("height", 1000);
-    // Lägg in stilarna direkt så att bilden ser likadan ut
-    clone.querySelectorAll(".line").forEach(n => {
-      n.setAttribute("fill", "none"); n.setAttribute("stroke", "#2b2d42");
-      n.setAttribute("stroke-width", 6); n.setAttribute("stroke-linecap", "round"); n.setAttribute("stroke-linejoin", "round");
-    });
+    clone.querySelectorAll(".current").forEach(n => n.classList.remove("current"));
+    clone.querySelectorAll(".fill-shape").forEach(n => n.setAttribute("style", "mix-blend-mode:multiply"));
     clone.querySelectorAll(".brush").forEach(n => {
-      n.setAttribute("fill", "none"); n.setAttribute("stroke-width", 18);
+      n.setAttribute("fill", "none"); n.setAttribute("stroke-width", 16); n.setAttribute("opacity", 0.8);
       n.setAttribute("stroke-linecap", "round"); n.setAttribute("stroke-linejoin", "round");
     });
-    clone.querySelectorAll("[style]").forEach(n => n.removeAttribute("style"));
+    const globalDefs = document.querySelector("body > svg defs").cloneNode(true);
+    clone.insertBefore(globalDefs, clone.firstChild);
+    clone.setAttribute("width", 1200); clone.setAttribute("height", 1200);
     const data = new XMLSerializer().serializeToString(clone);
     const img = new Image();
     img.onload = () => {
       const cv = document.createElement("canvas");
-      cv.width = 1000; cv.height = 1000;
+      cv.width = 1200; cv.height = 1200;
       const ctx = cv.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 1000, 1000);
-      ctx.drawImage(img, 0, 0, 1000, 1000);
-      cv.toBlob((blob) => {
+      ctx.fillStyle = "#fffdf9"; ctx.fillRect(0, 0, 1200, 1200);
+      ctx.drawImage(img, 0, 0, 1200, 1200);
+      cv.toBlob(blob => {
+        const file = new File([blob], `ritkul-${animal.id}.png`, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: "Min teckning" }).catch(() => {});
+          return;
+        }
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = url; a.download = `ritkul-${animal.id}.png`;
+        a.href = url; a.download = file.name;
         document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
       }, "image/png");
     };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(data);
   }
+  $("saveBtn").onclick = saveImage;
+  $("saveBtn2").onclick = saveImage;
 
+  /* ================= Start ================= */
+  renderSoundBtn();
+  renderMode();
   buildPalette();
   buildHome();
 })();

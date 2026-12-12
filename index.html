@@ -5,56 +5,120 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#ffe8a3">
-  <title>Ritkul – rita djur steg för steg</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖍️</text></svg>">
+  <meta name="apple-mobile-web-app-title" content="Ritkul">
+  <meta name="theme-color" content="#f6f3ee">
+  <title>Ritkul – lär dig rita djur steg för steg</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✏️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Delade SVG-definitioner: blyertseffekt, skuggstreck och papperskorn -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="pencil" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="noise"/>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+      <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+        <line x1="0" y1="0" x2="0" y2="5" stroke="#4a4744" stroke-width="1.6"/>
+      </pattern>
+      <filter id="grain">
+        <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="8"/>
+        <feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.32  0 0 0 0 0.28  0 0 0 0.09 0"/>
+      </filter>
+    </defs>
+  </svg>
+
   <!-- Startsida -->
   <section id="home" class="screen active">
     <header class="home-head">
-      <h1>🖍️ Ritkul</h1>
-      <p>Välj ett djur att rita!</p>
-      <button id="soundBtn" class="round-btn" aria-label="Ljud på/av">🔊</button>
+      <div class="brand">
+        <span class="logo">✏️</span>
+        <div>
+          <h1>Ritkul</h1>
+          <p>Lär dig rita djur, ett streck i taget</p>
+        </div>
+      </div>
+      <button id="soundBtn" class="icon-btn" aria-label="Ljud på/av"></button>
     </header>
-    <div id="animalGrid" class="animal-grid"></div>
+
+    <div class="mode-switch" role="tablist" aria-label="Hur vill du rita?">
+      <button class="mode-opt" data-mode="paper" role="tab">✏️ Rita på papper</button>
+      <button class="mode-opt" data-mode="screen" role="tab">👆 Rita på skärmen</button>
+    </div>
+
+    <main id="animalGrid" class="animal-grid"></main>
   </section>
 
   <!-- Ritsida -->
   <section id="draw" class="screen">
     <header class="draw-head">
-      <button id="homeBtn" class="round-btn" aria-label="Till startsidan">🏠</button>
+      <button id="homeBtn" class="icon-btn" aria-label="Tillbaka">
+        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <div class="title-wrap">
-        <h2 id="drawTitle">Rita</h2>
-        <div id="dots" class="dots"></div>
+        <h2 id="drawTitle">Fisk</h2>
+        <div id="stepCount" class="step-count">Steg 1 av 10</div>
       </div>
-      <button id="restartBtn" class="round-btn" aria-label="Börja om">🔄</button>
+      <button id="replayBtn" class="icon-btn" aria-label="Visa igen">
+        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </header>
-
-    <p id="hint" class="hint">Följ den prickade linjen med fingret!</p>
+    <div class="progress"><div id="progressBar"></div></div>
 
     <div class="stage">
-      <svg id="paper" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
-        <rect x="-500" y="-500" width="1500" height="1500" fill="#ffffff"/>
-        <g id="fillLayer"></g>
-        <g id="brushLayer"></g>
-        <g id="lineLayer"></g>
-        <g id="guideLayer"></g>
-        <g id="inkLayer"></g>
-      </svg>
-      <div id="celebrate" class="celebrate hidden"></div>
+      <div class="paper-card">
+        <svg id="paper" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
+          <rect x="-500" y="-500" width="1500" height="1500" fill="#fffdf9"/>
+          <rect x="-500" y="-500" width="1500" height="1500" filter="url(#grain)" pointer-events="none"/>
+          <g id="fillLayer"></g>
+          <g id="brushLayer"></g>
+          <g id="shadeLayer"></g>
+          <g id="lineLayer" filter="url(#pencil)"></g>
+          <g id="guideLayer"></g>
+          <g id="inkLayer"></g>
+        </svg>
+        <div id="intro" class="intro hidden">
+          <div class="intro-box">
+            <div class="intro-label">Så här blir det!</div>
+            <button id="startBtn" class="primary-btn">Börja rita</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <footer id="colorBar" class="color-bar hidden">
-      <div id="palette" class="palette"></div>
-      <div class="tools">
-        <button id="fillTool" class="tool-btn active" aria-label="Fyll">🪣 Fyll</button>
-        <button id="brushTool" class="tool-btn" aria-label="Pensel">🖌️ Pensel</button>
-        <button id="saveBtn" class="tool-btn big" aria-label="Spara bild">💾 Spara</button>
-        <button id="doneBtn" class="tool-btn big green" aria-label="Klar">⭐ Klar!</button>
+    <footer class="dock">
+      <div id="stepDock" class="step-dock">
+        <button id="prevBtn" class="ghost-btn" aria-label="Föregående steg">
+          <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p id="hint" class="hint">Följ linjen</p>
+        <button id="nextBtn" class="primary-btn">Nästa</button>
+      </div>
+
+      <div id="doneDock" class="done-dock hidden">
+        <p class="done-title">Snyggt ritat! ⭐</p>
+        <div class="done-actions">
+          <button id="colorBtn" class="soft-btn">🎨 Färglägg</button>
+          <button id="saveBtn" class="soft-btn">⬇️ Spara bild</button>
+          <button id="againBtn" class="primary-btn">Rita ett nytt djur</button>
+        </div>
+      </div>
+
+      <div id="colorDock" class="color-dock hidden">
+        <div id="palette" class="palette"></div>
+        <div class="tools">
+          <button id="fillTool" class="soft-btn active">🪣 Fyll</button>
+          <button id="brushTool" class="soft-btn">🖍️ Krita</button>
+          <button id="saveBtn2" class="soft-btn">⬇️ Spara</button>
+          <button id="finishBtn" class="primary-btn">Klar</button>
+        </div>
       </div>
     </footer>
+    <div id="celebrate" class="celebrate hidden"></div>
   </section>
 
   <script src="animals.js"></script>
