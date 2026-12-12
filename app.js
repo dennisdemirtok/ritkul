@@ -289,11 +289,15 @@
     const token = ++renderImage.n;
     const [cur, prev] = await Promise.all([loaded(src), prevSrc ? loaded(prevSrc) : null]);
     if (token !== renderImage.n || !cur) return;
-    actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size);
-    actxArt.drawImage(cur, 0, 0, size, size);
+    const drawArt = (im) => { actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size); if (im) actxArt.drawImage(im, 0, 0, size, size); };
+    // Medan pennan ritar visas förra steget, så att det nya kommer fram precis där pennan går.
+    const animate = window.RitkulStroke && prevSrc !== undefined && step >= 0;
+    drawArt(animate ? prev : cur);
+    renderImage.showCur = () => { if (token === renderImage.n) drawArt(cur); };
     art.classList.toggle("guide", mode === "screen" && step >= 0);
     actxGlow.clearRect(0, 0, size, size);
-    glow.classList.remove("pulse");
+    glow.classList.remove("pulse", "shown");
+    if (window.RitkulStroke) window.RitkulStroke.stop();
     if (prevSrc !== undefined && step >= 0) highlightNew(cur, prev);
   }
   renderImage.n = 0;
@@ -308,20 +312,30 @@
     x.fillStyle = "#fff"; x.fillRect(0, 0, w, w); if (prev) x.drawImage(prev, 0, 0, w, w);
     const b = x.getImageData(0, 0, w, w);
     const out = x.createImageData(w, w);
+    const mask = new Uint8Array(w * w);
     const lum = (d, i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     for (let i = 0; i < a.data.length; i += 4) {
       const diff = lum(b.data, i) - lum(a.data, i);   // positivt = mörkare nu
       if (diff > 28) {
         out.data[i] = ACCENT[0]; out.data[i + 1] = ACCENT[1]; out.data[i + 2] = ACCENT[2];
-        out.data[i + 3] = Math.min(255, diff * 2.4);
+        out.data[i + 3] = mask[i >> 2] = Math.min(255, diff * 2.4);
       }
     }
     x.putImageData(out, 0, 0);
     actxGlow.clearRect(0, 0, size, size);
     actxGlow.imageSmoothingQuality = "high";
     actxGlow.drawImage(c, 0, 0, size, size);
+    glow.classList.remove("shown");
     void glow.offsetWidth;
-    glow.classList.add("pulse");
+    // Med three.js ritar en penna fram det nya i ritordning (stroke-anim.js); annars blinkar det nya.
+    if (window.RitkulStroke) {
+      const token = renderImage.n;
+      window.RitkulStroke.play(mask, w, ACCENT).then(ok => {
+        if (token !== renderImage.n) return;
+        renderImage.showCur();
+        glow.classList.add(ok ? "shown" : "pulse");
+      });
+    } else glow.classList.add("pulse");
   }
 
   function renderStep(chapterSay) {

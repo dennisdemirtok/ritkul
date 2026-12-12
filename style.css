@@ -213,6 +213,8 @@ h2.sec .tag { transform: rotate(-3deg); }
 #art.guide { opacity: .32; }
 #glow { pointer-events: none; opacity: 0; mix-blend-mode: multiply; }
 #glow.pulse { animation: glow 2.4s ease-out forwards; }
+#glow.shown { opacity: .7; transition: opacity .25s; }
+#pencil { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; display: block; }
 @keyframes glow { 0% { opacity: 0; } 15% { opacity: 1; } 35% { opacity: .35; } 55% { opacity: 1; } 100% { opacity: .7; } }
 #ink { pointer-events: none; touch-action: none; }
 #ink.on { pointer-events: auto; cursor: crosshair; }
