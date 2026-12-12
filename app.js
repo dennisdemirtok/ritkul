@@ -454,7 +454,7 @@
   };
   let colorMode = false, lastRated = null;
   let cleared = null;  // det som suddades bort med "Börja om", så Ångra kan ta tillbaka det
-  function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); saveInk(); }
+  function clearInk() { strokes = []; redrawInk(); saveInk(); }
   // Pågående skärmteckning sparas per motiv, så den finns kvar om sidan laddas om.
   const inkStore = () => { try { return JSON.parse(localStorage.getItem("ritkul-ink") || "{}"); } catch { return {}; } };
   function saveInk() {
@@ -470,7 +470,7 @@
   function strokeWidth() { return Math.max(2, size / 260) * PEN_SIZES[pen.size]; }
   // Rita ett streck med mjuka kurvor genom mittpunkterna. black=true används när teckningen ska bedömas.
   function drawStroke(s, c = actxInk, sz = size, black = false) {
-    if (s.f) { if (!black) floodFill(c, s.x * sz, s.y * sz, s.c); return; }
+    if (s.f) return;   // färgytor ritas i eget lager (applyFill)
     c.globalCompositeOperation = s.e && !black ? "destination-out" : "source-over";
     c.strokeStyle = s.e ? "#fff" : black ? "#000" : (s.c || PEN_COLORS[0]); c.lineWidth = Math.max(s.w * sz, black ? 2 : 0);
     c.lineCap = "round"; c.lineJoin = "round";
@@ -488,11 +488,19 @@
   // Jämna ut darriga streck: glidande medelvärde (ändpunkterna ligger kvar) och sedan glesa ut punkterna.
   function smoothPts(p) {
     if (p.length < 4) return p;
-    let q = p;
+    // jämnt avstånd mellan punkterna först, så utjämningen blir lika stark oavsett hur snabbt man ritar
+    const rs = [p[0]]; let acc = 0;
+    for (let i = 1; i < p.length; i++) {
+      let [ax, ay] = rs[rs.length - 1]; const [bx, by] = p[i]; let dd = Math.hypot(bx - ax, by - ay);
+      while (dd >= 0.005) { const t = 0.005 / dd; ax += (bx - ax) * t; ay += (by - ay) * t; rs.push([ax, ay]); dd = Math.hypot(bx - ax, by - ay); }
+    }
+    rs.push(p[p.length - 1]);
+    if (rs.length < 4) return p;
+    let q = rs;
     for (let k = 0; k < 3; k++) q = q.map((pt, i) => {
       if (i === 0 || i === q.length - 1) return pt;
       let sx = 0, sy = 0, n = 0;
-      for (let j = Math.max(0, i - 3); j <= Math.min(q.length - 1, i + 3); j++) { sx += q[j][0]; sy += q[j][1]; n++; }
+      for (let j = Math.max(0, i - 2); j <= Math.min(q.length - 1, i + 2); j++) { sx += q[j][0]; sy += q[j][1]; n++; }
       return [sx / n, sy / n];
     });
     const out = [q[0]];
@@ -500,37 +508,73 @@
     out.push(q[q.length - 1]);
     return out;
   }
-  // Hinken: fyll det område man trycker i. Färgen läggs under linjerna så kanterna blir fina.
-  function floodFill(c, fx, fy, hex) {
-    const W = c.canvas.width, H = c.canvas.height, x0 = Math.floor(fx), y0 = Math.floor(fy);
-    if (x0 < 0 || y0 < 0 || x0 >= W || y0 >= H) return;
-    const img = c.getImageData(0, 0, W, H), d = img.data;
-    const R = parseInt(hex.slice(1, 3), 16), G = parseInt(hex.slice(3, 5), 16), B = parseInt(hex.slice(5, 7), 16);
-    const s0 = (y0 * W + x0) * 4, tr = d[s0], tg = d[s0 + 1], tb = d[s0 + 2], ta = d[s0 + 3];
-    const like = (i) => ta < 60 ? d[i + 3] < 60 : Math.abs(d[i] - tr) + Math.abs(d[i + 1] - tg) + Math.abs(d[i + 2] - tb) + Math.abs(d[i + 3] - ta) < 90;
-    const reg = new Uint8Array(W * H), st = [y0 * W + x0]; reg[y0 * W + x0] = 1;
-    while (st.length) {
-      const q = st.pop(), x = q % W, y = (q - x) / W;
-      const nb = [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1];
-      for (const n of nb) if (n >= 0 && !reg[n] && like(n * 4)) { reg[n] = 1; st.push(n); }
-    }
-    // Väx 2 px så färgen når in under linjens kant
-    let grow = reg;
-    for (let k = 0; k < 2; k++) {
-      const g = grow.slice();
-      for (let q = 0; q < W * H; q++) if (grow[q]) { const x = q % W; if (x > 0) g[q - 1] = 1; if (x < W - 1) g[q + 1] = 1; if (q >= W) g[q - W] = 1; if (q < W * H - W) g[q + W] = 1; }
-      grow = g;
-    }
-    for (let q = 0; q < W * H; q++) if (grow[q]) {
-      const i = q * 4, a = reg[q] && ta >= 60 ? 0 : d[i + 3] / 255;  // byt färg i en redan fylld yta, annars lägg under
-      d[i] = d[i] * a + R * (1 - a); d[i + 1] = d[i + 1] * a + G * (1 - a); d[i + 2] = d[i + 2] * a + B * (1 - a); d[i + 3] = 255;
-    }
-    c.putImageData(img, 0, 0);
+  // Två lager: färgytor under, streck över. Hinken fyller ytan mellan strecken man ritat,
+  // och små glipor i strecken (upp till några pixlar) räknas som stängda.
+  const lineCv = document.createElement("canvas"), fillCv = document.createElement("canvas"), lineBase = document.createElement("canvas");
+  const lctx = lineCv.getContext("2d", { willReadFrequently: true }), fctx = fillCv.getContext("2d");
+  function fitLayers() { [lineCv, fillCv, lineBase].forEach(c => { if (c.width !== ink.width) { c.width = ink.width; c.height = ink.height; } }); }
+  function compose() {
+    actxInk.clearRect(0, 0, ink.width, ink.height);
+    actxInk.drawImage(fillCv, 0, 0); actxInk.drawImage(lineCv, 0, 0);
   }
-  const baseCv = document.createElement("canvas");
-  function snapBase() { baseCv.width = ink.width; baseCv.height = ink.height; baseCv.getContext("2d").drawImage(ink, 0, 0); }
-  function drawLive() { actxInk.clearRect(0, 0, ink.width, ink.height); actxInk.drawImage(baseCv, 0, 0); if (cur) drawStroke(cur); }
-  function redrawInk() { actxInk.clearRect(0, 0, ink.width, ink.height); strokes.forEach(s => drawStroke(s)); }
+  function maxFilter(src, w, r) {   // fyrkantig utvidgning, först rader sedan kolumner
+    const tmp = new Uint8Array(w * w), out = new Uint8Array(w * w);
+    for (let y = 0; y < w; y++) { let last = -1e9; for (let x = 0; x < w; x++) { if (src[y * w + x]) last = x; tmp[y * w + x] = x - last <= r ? 1 : 0; }
+      last = 1e9; for (let x = w - 1; x >= 0; x--) { if (src[y * w + x]) last = x; if (last - x <= r) tmp[y * w + x] = 1; } }
+    for (let x = 0; x < w; x++) { let last = -1e9; for (let y = 0; y < w; y++) { if (tmp[y * w + x]) last = y; out[y * w + x] = y - last <= r ? 1 : 0; }
+      last = 1e9; for (let y = w - 1; y >= 0; y--) { if (tmp[y * w + x]) last = y; if (last - y <= r) out[y * w + x] = 1; } }
+    return out;
+  }
+  function applyFill(f) {
+    const W = lineCv.width; if (!W) return;
+    const k = W > 800 ? 2 : 1, w = Math.ceil(W / k);
+    const sm = document.createElement("canvas"); sm.width = sm.height = w;
+    const sx = sm.getContext("2d", { willReadFrequently: true }); sx.drawImage(lineCv, 0, 0, w, w);
+    const a = sx.getImageData(0, 0, w, w).data, wall = new Uint8Array(w * w);
+    for (let i = 0; i < w * w; i++) wall[i] = a[i * 4 + 3] > 70 ? 1 : 0;
+    const x0 = Math.min(w - 1, Math.max(0, Math.floor(f.x * w))), y0 = Math.min(w - 1, Math.max(0, Math.floor(f.y * w)));
+    if (wall[y0 * w + x0]) return;   // tryckte på ett streck
+    const G = Math.max(2, Math.round(w / 110));
+    let block = maxFilter(wall, w, G);
+    if (block[y0 * w + x0]) block = wall;   // tryckte precis intill ett streck
+    const reg = new Uint8Array(w * w), st = [y0 * w + x0]; reg[y0 * w + x0] = 1;
+    while (st.length) {
+      const q = st.pop(), x = q % w;
+      if (x > 0 && !reg[q - 1] && !block[q - 1]) { reg[q - 1] = 1; st.push(q - 1); }
+      if (x < w - 1 && !reg[q + 1] && !block[q + 1]) { reg[q + 1] = 1; st.push(q + 1); }
+      if (q >= w && !reg[q - w] && !block[q - w]) { reg[q - w] = 1; st.push(q - w); }
+      if (q < w * w - w && !reg[q + w] && !block[q + w]) { reg[q + w] = 1; st.push(q + w); }
+    }
+    // Väx tillbaka ut till strecken (och lite in under dem), men inte genom dem
+    let cur2 = reg;
+    for (let it = 0; it < G + 2; it++) {
+      const nx = cur2.slice();
+      for (let q = 0; q < w * w; q++) if (cur2[q]) {
+        const x = q % w;
+        if (x > 0 && !wall[q - 1]) nx[q - 1] = 1; if (x < w - 1 && !wall[q + 1]) nx[q + 1] = 1;
+        if (q >= w && !wall[q - w]) nx[q - w] = 1; if (q < w * w - w && !wall[q + w]) nx[q + w] = 1;
+      }
+      cur2 = nx;
+    }
+    const grown = maxFilter(cur2, w, 1);
+    const img = sx.createImageData(w, w), d = img.data;
+    const R = parseInt(f.c.slice(1, 3), 16), Gc = parseInt(f.c.slice(3, 5), 16), B = parseInt(f.c.slice(5, 7), 16);
+    for (let q = 0; q < w * w; q++) if (grown[q]) { d[q * 4] = R; d[q * 4 + 1] = Gc; d[q * 4 + 2] = B; d[q * 4 + 3] = 255; }
+    sx.clearRect(0, 0, w, w); sx.putImageData(img, 0, 0);
+    // radera den gamla färgen i ytan och lägg den nya
+    fctx.save(); fctx.globalCompositeOperation = "destination-out"; fctx.drawImage(sm, 0, 0, W, W); fctx.restore();
+    fctx.drawImage(sm, 0, 0, W, W);
+  }
+  function redrawInk() {
+    fitLayers();
+    lctx.clearRect(0, 0, W_(), W_()); fctx.clearRect(0, 0, W_(), W_());
+    strokes.forEach(s => { if (!s.f) drawStroke(s, lctx); });
+    strokes.forEach(s => { if (s.f) applyFill(s); });
+    compose();
+  }
+  const W_ = () => ink.width;
+  function snapBase() { fitLayers(); const b = lineBase.getContext("2d"); b.clearRect(0, 0, W_(), W_()); b.drawImage(lineCv, 0, 0); }
+  function drawLive() { lctx.clearRect(0, 0, W_(), W_()); lctx.drawImage(lineBase, 0, 0); if (cur) drawStroke(cur, lctx); compose(); }
   function renderPen() {
     document.querySelectorAll("#penBar [data-size]").forEach(b => b.classList.toggle("on", +b.dataset.size === pen.size));
     document.querySelectorAll("#penBar [data-color]").forEach(b => b.classList.toggle("on", b.dataset.color === pen.color));
@@ -565,7 +609,7 @@
     if (mode !== "screen" || step < 0) return;
     ink.setPointerCapture(e.pointerId);
     cleared = null;
-    if (pen.tool === "fill") { const [x, y] = rel(e); strokes.push({ f: 1, c: pen.color, x, y }); floodFill(actxInk, x * size, y * size, pen.color); saveInk(); return; }
+    if (pen.tool === "fill") { const [x, y] = rel(e); const fe = { f: 1, c: pen.color, x, y }; strokes.push(fe); fitLayers(); applyFill(fe); compose(); saveInk(); return; }
     snapBase();
     cur = pen.tool === "erase" ? { w: Math.max(strokeWidth() * 4, size / 45) / size, e: 1, p: [rel(e)] } : { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
     strokes.push(cur);
@@ -625,6 +669,14 @@
     pen.tool = "pen"; renderPen();
     openPath(animal);
     showDone();
+    if (animal.colorful) {
+      const c = document.createElement("canvas"); c.width = c.height = 1024;
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); strokes.forEach(st => drawStroke(st, x, 1024, true));
+      const cc = colorRender(1024), keep = lastRated && lastRated.lesson === animal.id ? lastRated.id : null;
+      $("rateBtn").classList.add("hidden");
+      cc.toBlob(b => rate(b, c, false, cc, keep).then(buildMine), "image/png");
+      return;
+    }
     colorRender(1200).toBlob(async (blob) => {
       $("doneImg").src = URL.createObjectURL(blob);
       $("doneTitle").textContent = "Vilket fint konstverk!";
@@ -719,6 +771,7 @@
       const gx = Math.floor(((xx - cx) / side + 0.5) * (N - 1)), gy = Math.floor(((y - cy) / side + 0.5) * (N - 1));
       if (gx >= 0 && gy >= 0 && gx < N && gy < N) g[gy * N + gx] = 1;
     }
+    g.frame = { w, h, cx, cy, side };
     return g;
   }
   function dilate(g, r) {
@@ -755,25 +808,66 @@
   const starsFor = (f) => f >= 0.78 ? 3 : f >= 0.62 ? 2 : 1;   // alla som ritat klart får minst en stjärna
   const lineRef = (a) => { const st = a.steps.filter(x => x.ch !== "Skuggning" && x.ch !== "Färg"); return (st[st.length - 1] || a.steps[a.steps.length - 1]).img; };
 
-  function starRow(n, el2) {
-    el2.innerHTML = [1, 2, 3].map(i => `<span class="st ${i <= n ? "on" : ""}" style="animation-delay:${i * 0.25}s">${icon("star-fill")}</span>`).join("");
+  /* Färgpoäng: dela bilden i rutor och se om varje färgad ruta har samma färg som förlagan. */
+  const COLOR_CLASSES = [[224, 52, 47], [240, 138, 36], [245, 196, 0], [46, 158, 79], [47, 111, 214], [138, 90, 43], [240, 106, 166]];
+  function colorCells(img, f, NC = 20) {
+    const c = document.createElement("canvas"); c.width = f.w; c.height = f.h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, f.w, f.h); x.drawImage(img, 0, 0, f.w, f.h);
+    const d = x.getImageData(0, 0, f.w, f.h).data;
+    const votes = Array.from({ length: NC * NC }, () => new Array(COLOR_CLASSES.length + 1).fill(0));
+    for (let y = 0; y < f.h; y++) for (let xx = 0; xx < f.w; xx++) {
+      const gx = Math.floor(((xx - f.cx) / f.side + 0.5) * NC), gy = Math.floor(((y - f.cy) / f.side + 0.5) * NC);
+      if (gx < 0 || gy < 0 || gx >= NC || gy >= NC) continue;
+      const i = (y * f.w + xx) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      const v = votes[gy * NC + gx];
+      if (Math.max(r, g, b) - Math.min(r, g, b) < 50) { v[COLOR_CLASSES.length]++; continue; }
+      let best = 0, bd = 1e9;
+      COLOR_CLASSES.forEach(([R, G, B], k) => { const dd = (r - R) ** 2 + (g - G) ** 2 + (b - B) ** 2; if (dd < bd) { bd = dd; best = k; } });
+      v[best]++;
+    }
+    return votes.map(v => {
+      const tot = v.reduce((a, b) => a + b, 0), col = tot - v[COLOR_CLASSES.length];
+      if (!tot || col < tot * 0.3) return -1;
+      let k = 0; for (let j = 1; j < COLOR_CLASSES.length; j++) if (v[j] > v[k]) k = j;
+      return k;
+    });
+  }
+  // Varje färg i förlagan väger lika mycket, så en liten del i fel färg (t.ex. stjärten) märks.
+  function colorScore(mine, ref) {
+    const want = {}, hit = {};
+    ref.forEach((k, i) => { if (k < 0) return; want[k] = (want[k] || 0) + 1; if (mine[i] === k) hit[k] = (hit[k] || 0) + 1; });
+    const ks = Object.keys(want).filter(k => want[k] >= 3);
+    return ks.length ? ks.reduce((a, k) => a + (hit[k] || 0) / want[k], 0) / ks.length : 0;
+  }
+  const colorStars = (c) => c >= 0.7 ? 2 : c >= 0.35 ? 1 : 0;
+
+  function starRow(n, el2, max = 3) {
+    el2.innerHTML = Array.from({ length: max }, (_, i) => i + 1).map(i => `<span class="st ${i <= n ? "on" : ""}" style="animation-delay:${i * 0.25}s">${icon("star-fill")}</span>`).join("");
   }
   const MSG = { 3: "Wow, den är jättelik förlagan!", 2: "Snyggt! Den är lik förlagan.", 1: "Bra kämpat! Nästa gång blir den ännu likare." };
 
-  async function rate(blob, imgEl, photo) {
+  async function rate(blob, imgEl, photo, colorEl, keepId) {
     const ref = await loaded(lineRef(animal));
     const before = starTotal(await dbAll());
     const mine = inkGrid(imgEl, photo), refG = ref && inkGrid(ref, false);
     const f = mine && refG ? similarity(mine, refG) : 0;
-    const stars = starsFor(f);
+    let stars = starsFor(f), cs = null;
+    // Färgglada motiv: upp till två extra stjärnor för rätt färger
+    if (animal.colorful && mine && refG) {
+      const fin = await loaded(finalImg(animal));
+      if (fin) { cs = colorScore(colorCells(colorEl || imgEl, mine.frame), colorCells(fin, refG.frame)); stars += colorStars(cs); }
+    }
+    const max = animal.colorful ? 5 : 3;
 
-    const d = { id: Date.now() + "-" + animal.id, motif: animal.base || animal.id, lesson: animal.id, name: animal.name, date: Date.now(), stars, score: Math.round(f * 100), blob };
+    const d = { id: keepId || Date.now() + "-" + animal.id, max, color: cs == null ? undefined : Math.round(cs * 100), motif: animal.base || animal.id, lesson: animal.id, name: animal.name, date: Date.now(), stars, score: Math.round(f * 100), blob };
     await dbPut(d);
     if (!photo) lastRated = d;
     const after = starTotal(await dbAll());
-    $("doneTitle").textContent = { 3: "Wow!", 2: "Snyggt!", 1: "Bra kämpat!" }[stars];
-    starRow(stars, $("doneStars")); $("doneStars").classList.remove("hidden");
-    $("doneText").textContent = MSG[stars];
+    const lvl = Math.round(stars / max * 3) || 1;
+    $("doneTitle").textContent = { 3: "Wow!", 2: "Snyggt!", 1: "Bra kämpat!" }[lvl];
+    starRow(stars, $("doneStars"), max); $("doneStars").classList.remove("hidden");
+    $("doneText").textContent = MSG[starsFor(f)] + (cs == null ? "" : cs >= 0.7 ? " Och färgerna blev rätt!" : cs >= 0.35 ? " Några färger blev rätt, testa att måla som förlagan." : " Måla med samma färger som förlagan för fler stjärnor.");
     $("doneImg").src = URL.createObjectURL(blob);
     const unlocked = Math.floor(after / STARS_PER_STICKER) > Math.floor(before / STARS_PER_STICKER) && Math.floor(after / STARS_PER_STICKER) <= STICKERS.length;
     if (unlocked) {
@@ -795,7 +889,7 @@
       const k = 1200 / Math.max(im.naturalWidth, im.naturalHeight), c = document.createElement("canvas");
       c.width = Math.round(im.naturalWidth * Math.min(1, k)); c.height = Math.round(im.naturalHeight * Math.min(1, k));
       c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-      c.toBlob(b => rate(b, c, true), "image/jpeg", 0.85);
+      c.toBlob(b => rate(b, c, true, c), "image/jpeg", 0.85);
       URL.revokeObjectURL(im.src);
     };
     im.src = URL.createObjectURL(file);
@@ -804,7 +898,8 @@
     const c = document.createElement("canvas"); c.width = 1024; c.height = 1024;
     const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); strokes.forEach(st => drawStroke(st, x, 1024, true));
     // Stjärnorna räknas på linjerna (svart), men bilden som sparas är den med färg.
-    colorRender(1024).toBlob(b => rate(b, c, false), "image/png");
+    const cc = colorRender(1024);
+    cc.toBlob(b => rate(b, c, false, cc), "image/png");
     $("rateBtn").classList.add("hidden");
   };
 
@@ -830,7 +925,7 @@
   }
   function openViewer(d, url) {
     $("viewerImg").src = url;
-    starRow(d.stars, $("viewerStars"));
+    starRow(d.stars, $("viewerStars"), d.max || 3);
     $("viewerText").textContent = `${d.name} · ${new Date(d.date).toLocaleDateString("sv-SE")}`;
     $("viewerDel").onclick = async () => { await dbDel(d.id); $("viewer").classList.add("hidden"); buildMine(); };
     $("viewer").classList.remove("hidden");
@@ -845,11 +940,14 @@
     $("doneStars").classList.add("hidden");
     $("newSticker").classList.add("hidden");
     const onScreen = mode === "screen" && strokes.length > 0;
-    $("doneText").textContent = onScreen ? "Tryck på Få stjärnor så ser vi hur lik den blev!" : `Fota din teckning så får du stjärnor efter hur lik den är!`;
+    $("doneText").textContent = animal.colorful
+      ? (onScreen ? "Färglägg den med samma färger som förlagan, så kan du få 5 stjärnor!" : "Färglägg din teckning som förlagan och fota den. Rätt färger ger upp till 5 stjärnor!")
+      : onScreen ? "Tryck på Få stjärnor så ser vi hur lik den blev!" : `Fota din teckning så får du stjärnor efter hur lik den är!`;
     $("photoBtn").classList.toggle("hidden", onScreen);
     $("photoBtn").childNodes[1].textContent = "Fota din teckning";
     $("rateBtn").classList.toggle("hidden", !onScreen);
     $("colorBtn").classList.toggle("hidden", !onScreen);
+    $("colorBtn").classList.toggle("go", !!animal.colorful); $("colorBtn").classList.toggle("soft", !animal.colorful);
     $("saveBtn").classList.toggle("hidden", !onScreen);
     $("doneSheet").classList.remove("hidden");
     confetti(); chime();
