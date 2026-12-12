@@ -1,5 +1,6 @@
 // Spelar in alla repliker i appen med ElevenLabs och sparar dem som mp3 i audio/.
-// Kör:  ELEVENLABS_API_KEY=... node tools/make-voice.mjs [voice_id]
+// Kör:  ELEVENLABS_API_KEY=... node tools/make-voice.mjs [voice_id] [--check]
+// --check: lyssnar av varje fil med ElevenLabs tal-till-text och spelar in igen de som inte blev svenska.
 // Nyckeln används bara här lokalt och sparas aldrig i repot.
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +19,8 @@ const outDir = path.join(root, "audio");
 fs.mkdirSync(outDir, { recursive: true });
 
 async function pickVoice() {
-  if (process.argv[2]) return process.argv[2];
+  const arg = process.argv.slice(2).find(a => !a.startsWith("--"));
+  if (arg) return arg;
   // Leta efter en glad, varm svensk röst i röstbiblioteket
   const r = await fetch(`${API}/shared-voices?page_size=100&language=sv&sort=usage_character_count_1y`, { headers: H });
   const { voices = [] } = await r.json();
@@ -48,23 +50,48 @@ const voiceId = await pickVoice();
 console.log("Använder röst:", voiceId);
 const manifest = { voice: voiceId, files: {} };
 const lines = allPhrases();
-let n = 0;
-for (const text of lines) {
-  const file = crypto.createHash("sha1").update(text).digest("hex").slice(0, 12) + ".mp3";
-  manifest.files[text] = file;
-  const dest = path.join(outDir, file);
-  if (fs.existsSync(dest)) continue;
+const CHECK = process.argv.includes("--check");
+
+// svensk = true om det inspelade låter svenskt
+async function isSwedish(file) {
+  const fd = new FormData();
+  fd.append("model_id", "scribe_v1");
+  fd.append("file", new Blob([fs.readFileSync(file)], { type: "audio/mpeg" }), "a.mp3");
+  const r = await fetch(`${API}/speech-to-text`, { method: "POST", headers: { "xi-api-key": KEY }, body: fd });
+  if (!r.ok) { console.warn("kunde inte lyssna av", path.basename(file), r.status); return true; }
+  const j = await r.json();
+  return /^(sv|swe)/i.test(j.language_code || "");
+}
+async function record(text, dest, attempt) {
+  // Första försöket: samma modell som förut. Vid omtag: modell som tvingas till svenska.
+  const strict = attempt > 0;
   const res = await fetch(`${API}/text-to-speech/${voiceId}?output_format=mp3_44100_96`, {
     method: "POST", headers: H,
     body: JSON.stringify({
       text,
-      model_id: "eleven_multilingual_v2",
-      voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.55, use_speaker_boost: true },
+      model_id: strict ? "eleven_turbo_v2_5" : "eleven_multilingual_v2",
+      ...(strict ? { language_code: "sv" } : {}),
+      voice_settings: { stability: strict ? 0.45 : 0.35, similarity_boost: 0.8, style: 0.55, use_speaker_boost: true },
     }),
   });
   if (!res.ok) { console.error("Fel för:", text, res.status, await res.text()); process.exit(1); }
   fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-  n++; process.stdout.write(`\r${n} nya filer`);
+}
+
+let n = 0, fixed = 0;
+for (const text of lines) {
+  const file = crypto.createHash("sha1").update(text).digest("hex").slice(0, 12) + ".mp3";
+  manifest.files[text] = file;
+  const dest = path.join(outDir, file);
+  const isNew = !fs.existsSync(dest);
+  if (isNew) { await record(text, dest, 0); n++; }
+  if (isNew || CHECK) {
+    for (let attempt = 1; attempt <= 3 && !(await isSwedish(dest)); attempt++) {
+      console.log(`\nInte svenska, spelar in igen (${attempt}): ${text}`);
+      await record(text, dest, attempt); fixed++;
+    }
+  }
+  process.stdout.write(`\r${n} nya, ${fixed} omtagna`);
 }
 fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
-console.log(`\nKlart: ${lines.length} repliker, ${n} nyinspelade.`);
+console.log(`\nKlart: ${lines.length} repliker, ${n} nyinspelade, ${fixed} omtagna.`);
