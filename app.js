@@ -448,7 +448,9 @@
     size: +(localStorage.getItem("ritkul-pen-size") || 1),
     color: localStorage.getItem("ritkul-pen-color") || PEN_COLORS[0],
     smooth: localStorage.getItem("ritkul-pen-smooth") !== "av",
+    erase: false,
   };
+  let cleared = null;  // det som suddades bort med "Börja om", så Ångra kan ta tillbaka det
   function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); saveInk(); }
   // Pågående skärmteckning sparas per motiv, så den finns kvar om sidan laddas om.
   const inkStore = () => { try { return JSON.parse(localStorage.getItem("ritkul-ink") || "{}"); } catch { return {}; } };
@@ -463,7 +465,8 @@
   function strokeWidth() { return Math.max(2, size / 260) * PEN_SIZES[pen.size]; }
   // Rita ett streck med mjuka kurvor genom mittpunkterna. black=true används när teckningen ska bedömas.
   function drawStroke(s, c = actxInk, sz = size, black = false) {
-    c.strokeStyle = black ? "#000" : (s.c || PEN_COLORS[0]); c.lineWidth = Math.max(s.w * sz, black ? 2 : 0);
+    c.globalCompositeOperation = s.e && !black ? "destination-out" : "source-over";
+    c.strokeStyle = s.e ? "#fff" : black ? "#000" : (s.c || PEN_COLORS[0]); c.lineWidth = Math.max(s.w * sz, black ? 2 : 0);
     c.lineCap = "round"; c.lineJoin = "round";
     const P = s.p.map(([x, y]) => [x * sz, y * sz]);
     c.beginPath(); c.moveTo(P[0][0], P[0][1]);
@@ -474,6 +477,7 @@
       c.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
     }
     c.stroke();
+    c.globalCompositeOperation = "source-over";
   }
   // Jämna ut darriga streck: glidande medelvärde (ändpunkterna ligger kvar) och sedan glesa ut punkterna.
   function smoothPts(p) {
@@ -495,6 +499,8 @@
     document.querySelectorAll("#penBar [data-size]").forEach(b => b.classList.toggle("on", +b.dataset.size === pen.size));
     document.querySelectorAll("#penBar [data-color]").forEach(b => b.classList.toggle("on", b.dataset.color === pen.color));
     $("smoothBtn").classList.toggle("on", pen.smooth);
+    $("eraseBtn").classList.toggle("on", pen.erase);
+    ink.classList.toggle("erasing", pen.erase);
     document.querySelectorAll("#penBar .dot").forEach(d => { d.style.background = pen.color; });
   }
   (function buildPen() {
@@ -509,9 +515,10 @@
     PEN_COLORS.forEach(col => {
       const b = document.createElement("button"); b.className = "pen-color"; b.dataset.color = col; b.style.background = col;
       b.setAttribute("aria-label", "Färg");
-      b.onclick = () => { pen.color = col; localStorage.setItem("ritkul-pen-color", col); renderPen(); };
-      bar.insertBefore(b, $("smoothBtn"));
+      b.onclick = () => { pen.erase = false; pen.color = col; localStorage.setItem("ritkul-pen-color", col); renderPen(); };
+      bar.insertBefore(b, $("eraseBtn"));
     });
+    $("eraseBtn").onclick = () => { pen.erase = !pen.erase; renderPen(); };
     $("smoothBtn").onclick = () => { pen.smooth = !pen.smooth; localStorage.setItem("ritkul-pen-smooth", pen.smooth ? "pa" : "av"); renderPen(); };
     renderPen();
   })();
@@ -519,7 +526,8 @@
   ink.addEventListener("pointerdown", (e) => {
     if (mode !== "screen" || step < 0) return;
     ink.setPointerCapture(e.pointerId);
-    cur = { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
+    cleared = null;
+    cur = pen.erase ? { w: Math.max(strokeWidth() * 4, size / 45) / size, e: 1, p: [rel(e)] } : { w: strokeWidth() / size, c: pen.color, p: [rel(e)] };
     strokes.push(cur);
     drawStroke(cur);
   });
@@ -532,7 +540,19 @@
   const endStroke = () => { if (!cur) return; if (pen.smooth) { cur.p = smoothPts(cur.p); redrawInk(); } cur = null; saveInk(); };
   ink.addEventListener("pointerup", endStroke);
   ink.addEventListener("pointercancel", endStroke);
-  $("undoBtn").onclick = () => { pop(); strokes.pop(); redrawInk(); saveInk(); };
+  $("undoBtn").onclick = () => {
+    pop();
+    if (!strokes.length && cleared) { strokes = cleared; cleared = null; } else strokes.pop();
+    redrawInk(); saveInk();
+  };
+  // Börja om: första trycket frågar, andra suddar allt. Ångra tar tillbaka det.
+  let clearArm = 0;
+  $("clearBtn").onclick = () => {
+    if (!strokes.length) return;
+    if (Date.now() - clearArm > 3000) { clearArm = Date.now(); $("clearBtn").classList.add("arm"); setTimeout(() => $("clearBtn").classList.remove("arm"), 3000); return; }
+    clearArm = 0; $("clearBtn").classList.remove("arm"); pop();
+    const keep = strokes; clearInk(); cleared = keep;
+  };
 
 
   /* ================= Mina teckningar, stjärnor och klistermärken ================= */

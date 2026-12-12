@@ -400,3 +400,7 @@ img.thumb { object-fit: contain; background: #fff; }
 .pen-smooth .ic { font-size: 20px; }
 .pen-smooth.on { background: var(--ink); color: var(--paper); opacity: 1; }
 @media (max-width: 700px) { .pen-bar { left: 8px; gap: 5px; padding: 8px 5px; } .pen-size { width: 32px; height: 32px; } .pen-color { width: 24px; height: 24px; } }
+.pen-clear { opacity: 1; }
+.pen-clear.arm { background: var(--accent, #e0342f); border-color: var(--accent, #e0342f); color: #fff; }
+.pen-clear.arm span::after { content: "?"; }
+#ink.on.erasing { cursor: cell; }
