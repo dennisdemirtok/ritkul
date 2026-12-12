@@ -37,16 +37,23 @@ const IMAGE_LESSONS = [
     "a cute realistic tabby kitten sitting upright facing the viewer, big eyes with highlights, small nose, whiskers, fluffy fur, tail curled around its front paws, striped tabby markings",
     [
       [O, "Rita en cirkel för huvudet", "the round head outline"],
-      [O, "Lägg till två spetsiga öron", "two pointed ears"],
-      [O, "Rita kroppen som en päronform", "the pear-shaped sitting body outline"],
+      [O, "Lägg till två spetsiga öron", "the two pointed ears"],
+      [O, "Rita kroppen som en päronform", "the pear-shaped body outline"],
       [O, "Rita två framtassar", "the two front paws"],
       [O, "Lägg till svansen runt tassarna", "the tail curled around the paws"],
-      [D, "Rita två stora ögon", "two big eyes with pupils"],
-      [D, "Rita en liten nos och munnen", "the small nose and mouth"],
+      [D, "Rita två stora ögon", "the two big eyes"],
+      [D, "Rita en liten nos", "the small nose"],
+      [D, "Rita munnen", "the mouth"],
       [D, "Lägg till morrhår", "the whiskers"],
-      [M, "Rita ränder på huvudet och kroppen", "the tabby stripes"],
-      [M, "Lägg till små pälsstrån", "fur strokes along the edges and in the ears"],
-      [S, "Skugga lätt under huvudet och längs kroppen", "light soft shading"],
+      [M, "Rita ränder på huvudet", "the tabby stripes on the head"],
+      [M, "Rita ränder på kroppen", "the tabby stripes on the body"],
+      [M, "Rita små pälsstrån i öronen", "the fur strokes inside the ears"],
+      [M, "Rita små pälsstrån längs kanterna", "the fur strokes along the outer edges"],
+      [S, "Skugga öronen", "shading"],
+      [S, "Skugga lätt på huvudet", "shading"],
+      [S, "Skugga lätt på kroppen", "shading"],
+      [S, "Skugga tassarna", "shading"],
+      [S, "Skugga svansen", "shading"],
       [S, "Gör skuggorna djupare och låt ögonen glänsa", "final"],
     ]),
   L("hund", "Hund", "hunden", "En glad valp med floppiga öron.",
@@ -424,7 +431,7 @@ const IMAGE_LESSONS = [
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
-const SPLIT_SHADING = ["katt", "fjaril", "kanin", "panda"];
+const SPLIT_SHADING = ["fjaril", "kanin", "panda"];
 IMAGE_LESSONS.forEach(l => {
   if (!SPLIT_SHADING.includes(l.id)) return;
   let first = true;
