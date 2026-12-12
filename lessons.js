@@ -283,7 +283,7 @@ const IMAGE_LESSONS = [
       [S, "Skugga lätt. Nu är igelkotten klar!", "final"],
     ]),
 ];
-// Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först den övre delen, sedan resten.
+// Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
 const SPLIT_SHADING = ["fisk", "katt", "hund", "fagel", "skoldpadda", "fjaril", "elefant", "kanin", "panda", "nyckelpiga", "tomte", "nisse", "julgran", "pepparkaksgubbe"];
 IMAGE_LESSONS.forEach(l => {
@@ -291,7 +291,7 @@ IMAGE_LESSONS.forEach(l => {
   let first = true;
   l.steps = l.steps.flatMap((st, i) => {
     if (st.ch !== S || i === 0) return [st];
-    const half = { ch: S, say: first ? "Skugga den övre delen först" : "Gör den övre delen mörkare först", img: st.img.replace(".jpg", "a.jpg") };
+    const half = { ch: S, say: first ? "Skugga väldigt lätt först" : "Lägg på lite mer skugga först", img: st.img.replace(".jpg", "a.jpg") };
     first = false;
     return [half, st];
   });

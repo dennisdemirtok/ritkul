@@ -10,7 +10,7 @@ const CHAPTERS = {
   "Översikt": { icon: "pencil-simple-fill", say: "Först ritar vi formen" },
   "Detaljer": { icon: "eye-fill", say: "Nu lägger vi till detaljer" },
   "Mönster": { icon: "dots-nine-bold", say: "Dags för mönster" },
-  "Skuggning": { icon: "drop-half-fill", say: "Nu skuggar vi" },
+  "Skuggning": { icon: "drop-half-fill", say: "Nu skuggar vi! Luta pennan och dra lätt fram och tillbaka" },
   "Färg": { icon: "palette-fill", say: "Nu färglägger vi" },
 };
 // Delar upp ett motivs steg i kapitel: [{ name, from, to }] (to = sista stegets index)

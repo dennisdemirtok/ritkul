@@ -83,7 +83,7 @@ pencil.visible = false;
 scene.add(pencil);
 
 /* ---------- Ritordning ur de nya pixlarna ---------- */
-function buildPath(mask, w, out) {
+function buildPath(mask, w, out, hatch) {
   const C = 3, gw = Math.ceil(w / C);
   // 1. punkter: tyngdpunkten i varje litet rutnätsfält som har streck
   const sx = new Float32Array(gw * gw), sy = new Float32Array(gw * gw), sn = new Uint16Array(gw * gw);
@@ -95,27 +95,45 @@ function buildPath(mask, w, out) {
   const pts = [], cellPt = new Int32Array(gw * gw).fill(-1);
   for (let c = 0; c < gw * gw; c++) if (sn[c] >= 2) { cellPt[c] = pts.length; pts.push({ x: sx[c] / sn[c], y: sy[c] / sn[c], c }); }
   if (!pts.length) return null;
-  // 2. girig vandring: gå alltid till närmaste orörda punkt; långt hopp = pennan lyfts
-  const n = pts.length, used = new Uint8Array(n), order = [];
-  let cur = 0;
-  for (let i = 1; i < n; i++) if (pts[i].x + pts[i].y * 0.6 < pts[cur].x + pts[cur].y * 0.6) cur = i;
+  const n = pts.length, order = [];
+  if (hatch) {
+    // Skuggning: pennan drar korta snedstreck fram och tillbaka, ruta för ruta uppifrån, som man skuggar på riktigt
+    const T = 42, B = 7;
+    const key = (p) => {
+      const ty = Math.floor(p.y / T), tx = Math.floor(p.x / T);
+      const tile = ty * 1000 + (ty % 2 ? 999 - tx : tx);
+      const r = Math.floor((p.x + p.y) / B);
+      return [tile, r, (p.x - p.y) * (r % 2 ? -1 : 1)];
+    };
+    const ks = pts.map(key);
+    const idx = pts.map((_, i) => i).sort((a, b) => ks[a][0] - ks[b][0] || ks[a][1] - ks[b][1] || ks[a][2] - ks[b][2]);
+    order.push(...idx);
+  } else {
+    // girig vandring: gå alltid till närmaste orörda punkt; långt hopp = pennan lyfts
+    const used = new Uint8Array(n);
+    let cur = 0;
+    for (let i = 1; i < n; i++) if (pts[i].x + pts[i].y * 0.6 < pts[cur].x + pts[cur].y * 0.6) cur = i;
+    for (let k = 0; k < n; k++) {
+      used[cur] = 1; order.push(cur);
+      let best = -1, bd = Infinity;
+      for (let j = 0; j < n; j++) if (!used[j]) {
+        const dx = pts[j].x - pts[cur].x, dy = pts[j].y - pts[cur].y, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = j; }
+      }
+      if (best < 0) break;
+      cur = best;
+    }
+  }
   const LIFT = 14;
   let dist = 0;
-  for (let k = 0; k < n; k++) {
-    used[cur] = 1;
-    pts[cur].t = dist;
-    order.push(cur);
-    let best = -1, bd = Infinity;
-    for (let j = 0; j < n; j++) if (!used[j]) {
-      const dx = pts[j].x - pts[cur].x, dy = pts[j].y - pts[cur].y, d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; best = j; }
+  order.forEach((i, k) => {
+    if (k) {
+      const p = pts[order[k - 1]], d = Math.hypot(pts[i].x - p.x, pts[i].y - p.y);
+      pts[i].lift = d > LIFT;
+      dist += d > LIFT ? 22 : d;          // pennlyft tar en kort, fast stund
     }
-    if (best < 0) break;
-    const d = Math.sqrt(bd);
-    pts[best].lift = d > LIFT;
-    dist += d > LIFT ? 22 : d;          // pennlyft tar en kort, fast stund
-    cur = best;
-  }
+    pts[i].t = dist;
+  });
   const total = Math.max(1, dist);
   // 3. varje pixel tänds när pennan passerar dess fält
   // tomma pixlar får tiden "sist", så att mjuk filtrering inte tänder något före pennan
@@ -183,7 +201,7 @@ window.RitkulStroke = {
   play(mask, w, img, opts = {}) {
     if (w !== W) return Promise.resolve(false);
     resize();
-    const res = buildPath(mask, w, timeData);
+    const res = buildPath(mask, w, timeData, !!opts.hatch);
     if (!res) { this.stop(); return Promise.resolve(false); }
     timeTex.needsUpdate = true;
     if (!img) return Promise.resolve(false);

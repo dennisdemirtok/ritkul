@@ -344,7 +344,8 @@
       const token = renderImage.n;
       // På Lätt ritar pennan långsammare och visar varje steg två gånger
       const easy = animal && animal.level === "latt";
-      const opts = { slow: calm() ? 1.6 : 1 };
+      const st = animal.steps[step] || {};
+      const opts = { slow: calm() ? 1.6 : 1, hatch: st.ch === "Skuggning" };
       window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
         if (token !== renderImage.n) return;
         renderImage.showCur();
@@ -361,6 +362,10 @@
   function renderStep(chapterSay) {
     const st = animal.steps[step];
     const ch = chapters.find(c => step >= c.from && step <= c.to);
+    const firstShade = animal.steps.findIndex(x => x.ch === "Skuggning");
+    $("tipHint").textContent = st.ch !== "Skuggning" ? "" : step === firstShade
+      ? "Så skuggar du: luta pennan och dra lätt fram och tillbaka med små streck, precis som pennan visar."
+      : "Tryck lite hårdare där det ska vara mörkast. Lämna det ljusa vitt.";
     setTip(st.ch, st.say, step === chapterEnd ? (step === animal.steps.length - 1 ? "Klar!" : "Klart kapitel") : "Fortsätt");
     $("tipDots").innerHTML = Array.from({ length: ch.to - ch.from + 1 }, (_, i) =>
       `<i class="${ch.from + i < step ? "on" : ch.from + i === step ? "now" : ""}"></i>`).join("");

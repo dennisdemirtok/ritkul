@@ -333,3 +333,5 @@ img.thumb { object-fit: contain; background: #fff; }
 }
 .tempo .ic { font-size: 16px; }
 .tip .go.waiting { opacity: .45; box-shadow: none; transform: var(--press); }
+.tip-hint { font-size: 16px; line-height: 1.35; color: var(--accent-soft); }
+.tip-hint:empty { display: none; }
