@@ -364,6 +364,7 @@
     $("prevBtn").classList.toggle("hidden", step === ch.from);
     $("undoBtn").classList.toggle("hidden", mode !== "screen");
     ink.classList.toggle("on", mode === "screen");
+    $("draw").classList.toggle("screen-mode", mode === "screen");
     renderImage(st.img, step > 0 ? animal.steps[step - 1].img : null);
     if (chapterSay && step === ch.from) say(chapterSay, st.say); else say(st.say);
   }

@@ -208,7 +208,9 @@ h2.sec .tag { transform: rotate(-3deg); }
 /* ---------- Ritsidan: vitt papper ---------- */
 #draw { background: #fff; position: relative; }
 .paper-sheet { position: absolute; inset: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); display: grid; place-items: center; }
-.paper-sheet canvas { grid-area: 1 / 1; display: block; }
+.paper-sheet canvas { grid-area: 1 / 1; display: block; position: relative; }
+#art { z-index: 1; } #glow { z-index: 2; } #pencil { z-index: 3; } #ink { z-index: 4; }
+#draw.screen-mode #pencil { opacity: .45; }
 #art { transition: opacity .3s; }
 #art.guide { opacity: .32; }
 #glow { pointer-events: none; opacity: 0; mix-blend-mode: multiply; }
