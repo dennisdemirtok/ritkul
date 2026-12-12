@@ -436,17 +436,226 @@
   ink.addEventListener("pointercancel", endStroke);
   $("undoBtn").onclick = () => { pop(); strokes.pop(); redrawInk(); };
 
+
+  /* ================= Mina teckningar, stjärnor och klistermärken ================= */
+  // Teckningarna sparas i webbläsaren (IndexedDB), inget skickas någonstans.
+  const dbp = new Promise((res, rej) => {
+    if (!window.indexedDB) return rej();
+    const r = indexedDB.open("ritkul", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("drawings", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = (mode2) => dbp.then(db => db.transaction("drawings", mode2).objectStore("drawings"));
+  const dbAll = () => tx("readonly").then(st => new Promise(res => { const q = st.getAll(); q.onsuccess = () => res(q.result || []); })).catch(() => []);
+  const dbPut = (d) => tx("readwrite").then(st => new Promise(res => { st.put(d).onsuccess = res; })).catch(() => {});
+  const dbDel = (id) => tx("readwrite").then(st => new Promise(res => { st.delete(id).onsuccess = res; })).catch(() => {});
+
+  const STICKERS = [
+    ["heart-fill", "Hjärta"], ["sun-fill", "Sol"], ["flower-tulip-fill", "Tulpan"], ["cat-fill", "Katt"],
+    ["rainbow-fill", "Regnbåge"], ["balloon-fill", "Ballong"], ["ice-cream-fill", "Glass"], ["dog-fill", "Hund"],
+    ["butterfly-fill", "Fjäril"], ["music-notes-fill", "Musik"], ["snowflake-fill", "Snöflinga"], ["cake-fill", "Tårta"],
+    ["rocket-fill", "Raket"], ["medal-fill", "Medalj"], ["crown-fill", "Krona"], ["trophy-fill", "Pokal"],
+  ];
+  const STARS_PER_STICKER = 3;
+  // Bästa stjärnorna per motiv räknas, så att samma motiv inte kan ge stjärnor om och om igen
+  function starTotal(list) {
+    const best = {};
+    list.forEach(d => { best[d.motif] = Math.max(best[d.motif] || 0, d.stars); });
+    return Object.values(best).reduce((a, b) => a + b, 0);
+  }
+
+  // Gör ett svartvitt "streck-raster" av en bild: hittar mörka streck, beskär till dem och skalar till N×N.
+  const N = 128;
+  function inkGrid(img, photo) {
+    const S = 320, w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+    const k = S / Math.max(w0, h0), w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    const ink = new Uint8Array(w * h);
+    if (photo) {
+      // Foto: jämför varje punkt med sin omgivning, så att skuggor och ojämnt ljus inte räknas som streck
+      const R = 10, I = new Float64Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) for (let xx = 0, row = 0; xx < w; xx++) { row += L[y * w + xx]; I[(y + 1) * (w + 1) + xx + 1] = I[y * (w + 1) + xx + 1] + row; }
+      const m = Math.round(Math.min(w, h) * 0.05);   // bortse från kanterna (bordskant, papperskant)
+      const box = (y, xx, r) => {
+        const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1), x0 = Math.max(0, xx - r), x1 = Math.min(w, xx + r + 1);
+        return (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+      };
+      // Pappret: det ljusa. Allt utanför pappret (bordet) och strax intill det räknas aldrig som streck.
+      const sorted = Float32Array.from(L).sort(), bright = sorted[Math.floor(sorted.length * 0.9)];
+      for (let y = m; y < h - m; y++) for (let xx = m; xx < w - m; xx++) {
+        if (box(y, xx, 14) < bright * 0.8) continue;
+        ink[y * w + xx] = L[y * w + xx] < box(y, xx, R) - 22 ? 1 : 0;
+      }
+      // Ta bort streck som når ut mot bildens kant: papperskanter, bordskanter och skuggor
+      const band = Math.round(Math.min(w, h) * 0.09), seen = new Uint8Array(w * h);
+      for (let s0 = 0; s0 < w * h; s0++) {
+        if (!ink[s0] || seen[s0]) continue;
+        const comp = [s0]; seen[s0] = 1; let edge = false;
+        for (let k = 0; k < comp.length; k++) {
+          const p = comp[k], px = p % w, py = (p / w) | 0;
+          if (px < band || py < band || px >= w - band || py >= h - band) edge = true;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const qx = px + dx, qy = py + dy, qq = qy * w + qx;
+            if (qx >= 0 && qy >= 0 && qx < w && qy < h && ink[qq] && !seen[qq]) { seen[qq] = 1; comp.push(qq); }
+          }
+        }
+        if (edge) comp.forEach(p => { ink[p] = 0; });
+      }
+    } else for (let i = 0; i < w * h; i++) ink[i] = L[i] < 110 ? 1 : 0;
+    // Beskär till strecken (bortser från enstaka fläckar längst ut)
+    const xs = [], ys = [];
+    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (ink[y * w + xx]) { xs.push(xx); ys.push(y); }
+    if (xs.length < 30) return null;
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+    const q = (arr, p) => arr[Math.floor((arr.length - 1) * p)];
+    const bx0 = q(xs, 0.01), bx1 = q(xs, 0.99), by0 = q(ys, 0.01), by1 = q(ys, 0.99);
+    const side = Math.max(bx1 - bx0, by1 - by0, 1), cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+    const g = new Uint8Array(N * N);
+    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (ink[y * w + xx]) {
+      const gx = Math.floor(((xx - cx) / side + 0.5) * (N - 1)), gy = Math.floor(((y - cy) / side + 0.5) * (N - 1));
+      if (gx >= 0 && gy >= 0 && gx < N && gy < N) g[gy * N + gx] = 1;
+    }
+    return g;
+  }
+  function dilate(g, r) {
+    const o = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (g[y * N + x])
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && xx >= 0 && yy < N && xx < N && dx * dx + dy * dy <= r * r) o[yy * N + xx] = 1;
+      }
+    return o;
+  }
+  // Hur lik är teckningen förlagan? Vi jämför formen (siluetten): allt som strecken ringar in fylls i,
+  // och sedan mäts hur mycket barnets form och förlagans form täcker varandra. Klotter ger en fyrkantig
+  // klump och får låg likhet, en riktig fisk med darriga streck får hög.
+  function silhouette(g) {
+    const d = dilate(g, 4), out = new Uint8Array(N * N), seen = new Uint8Array(N * N), q = [];   // tjocka streck tätar små glipor
+    for (let i = 0; i < N; i++) [i, (N - 1) * N + i, i * N, i * N + N - 1].forEach(k => { if (!d[k] && !seen[k]) { seen[k] = 1; q.push(k); } });
+    while (q.length) {
+      const k = q.pop(), x = k % N, y = (k / N) | 0;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+        const xx = x + dx, yy = y + dy, kk = yy * N + xx;
+        if (xx >= 0 && yy >= 0 && xx < N && yy < N && !seen[kk] && !d[kk]) { seen[kk] = 1; q.push(kk); }
+      });
+    }
+    for (let i = 0; i < N * N; i++) out[i] = seen[i] ? 0 : 1;
+    return out;
+  }
+  function similarity(mine, ref) {
+    const a = silhouette(mine), b = silhouette(ref);
+    let inter = 0, uni = 0;
+    for (let i = 0; i < N * N; i++) { if (a[i] && b[i]) inter++; if (a[i] || b[i]) uni++; }
+    return uni ? inter / uni : 0;
+  }
+  const starsFor = (f) => f >= 0.78 ? 3 : f >= 0.62 ? 2 : 1;   // alla som ritat klart får minst en stjärna
+  const lineRef = (a) => { const st = a.steps.filter(x => x.ch !== "Skuggning" && x.ch !== "Färg"); return (st[st.length - 1] || a.steps[a.steps.length - 1]).img; };
+
+  function starRow(n, el2) {
+    el2.innerHTML = [1, 2, 3].map(i => `<span class="st ${i <= n ? "on" : ""}" style="animation-delay:${i * 0.25}s">${icon("star-fill")}</span>`).join("");
+  }
+  const MSG = { 3: "Wow, den är jättelik förlagan!", 2: "Snyggt! Den är lik förlagan.", 1: "Bra kämpat! Nästa gång blir den ännu likare." };
+
+  async function rate(blob, imgEl, photo) {
+    const ref = await loaded(lineRef(animal));
+    const before = starTotal(await dbAll());
+    const mine = inkGrid(imgEl, photo), refG = ref && inkGrid(ref, false);
+    const f = mine && refG ? similarity(mine, refG) : 0;
+    const stars = starsFor(f);
+
+    const d = { id: Date.now() + "-" + animal.id, motif: animal.base || animal.id, lesson: animal.id, name: animal.name, date: Date.now(), stars, score: Math.round(f * 100), blob };
+    await dbPut(d);
+    const after = starTotal(await dbAll());
+    $("doneTitle").textContent = { 3: "Wow!", 2: "Snyggt!", 1: "Bra kämpat!" }[stars];
+    starRow(stars, $("doneStars")); $("doneStars").classList.remove("hidden");
+    $("doneText").textContent = MSG[stars];
+    $("doneImg").src = URL.createObjectURL(blob);
+    const unlocked = Math.floor(after / STARS_PER_STICKER) > Math.floor(before / STARS_PER_STICKER) && Math.floor(after / STARS_PER_STICKER) <= STICKERS.length;
+    if (unlocked) {
+      const [ic, nm] = STICKERS[Math.floor(after / STARS_PER_STICKER) - 1];
+      $("newSticker").innerHTML = `<span class="stk on pop">${icon(ic)}</span><b>Nytt klistermärke: ${nm}!</b>`;
+      $("newSticker").classList.remove("hidden");
+    } else $("newSticker").classList.add("hidden");
+    confetti(); chime();
+    $("photoBtn").firstChild.nextSibling && ($("photoBtn").childNodes[1].textContent = "Fota igen");
+  }
+
+  $("photoInput").onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const im = new Image();
+    im.onload = () => {
+      // Spara en mindre kopia av fotot
+      const k = 1200 / Math.max(im.naturalWidth, im.naturalHeight), c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * Math.min(1, k)); c.height = Math.round(im.naturalHeight * Math.min(1, k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => rate(b, c, true), "image/jpeg", 0.85);
+      URL.revokeObjectURL(im.src);
+    };
+    im.src = URL.createObjectURL(file);
+  };
+  $("rateBtn").onclick = () => {
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 1024;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1024, 1024); x.drawImage(ink, 0, 0, 1024, 1024);
+    c.toBlob(b => rate(b, c, false), "image/png");
+    $("rateBtn").classList.add("hidden");
+  };
+
+  async function buildMine() {
+    const list = (await dbAll()).sort((a, b) => b.date - a.date);
+    $("mineSec").classList.toggle("hidden", !list.length);
+    if (!list.length) return;
+    const total = starTotal(list);
+    $("starTotal").innerHTML = `${icon("star-fill")}${total}`;
+    const g = $("gallery"); g.innerHTML = "";
+    list.forEach(d => {
+      const b = document.createElement("button");
+      b.className = "pic";
+      const url = URL.createObjectURL(d.blob);
+      b.innerHTML = `<img src="${url}" alt="${d.name}"><span class="pic-row"><span>${d.name}</span><span class="mini">${"★".repeat(d.stars)}</span></span>`;
+      b.onclick = () => openViewer(d, url);
+      g.appendChild(b);
+    });
+    const have = Math.min(STICKERS.length, Math.floor(total / STARS_PER_STICKER));
+    $("stickers").innerHTML = STICKERS.map(([ic, nm], i) => `<span class="stk ${i < have ? "on" : ""}" title="${i < have ? nm : "Låst"}">${icon(i < have ? ic : "star-fill")}</span>`).join("");
+    const left = STARS_PER_STICKER - (total % STARS_PER_STICKER);
+    $("stickerHint").textContent = have >= STICKERS.length ? "Du har alla!" : `${left} ${left === 1 ? "stjärna" : "stjärnor"} till nästa`;
+  }
+  function openViewer(d, url) {
+    $("viewerImg").src = url;
+    starRow(d.stars, $("viewerStars"));
+    $("viewerText").textContent = `${d.name} · ${new Date(d.date).toLocaleDateString("sv-SE")}`;
+    $("viewerDel").onclick = async () => { await dbDel(d.id); $("viewer").classList.add("hidden"); buildMine(); };
+    $("viewer").classList.remove("hidden");
+  }
+  $("viewerClose").onclick = () => $("viewer").classList.add("hidden");
+  $("viewer").onclick = (e) => { if (e.target === $("viewer")) $("viewer").classList.add("hidden"); };
+
   /* ================= Klart ================= */
   function showDone() {
     $("doneImg").src = finalImg(animal);
-    $("doneText").textContent = `Du har ritat ${animal.def} i ${animal.steps.length} steg.`;
-    $("saveBtn").classList.toggle("hidden", !(mode === "screen" && strokes.length));
+    $("doneTitle").textContent = "Snyggt ritat!";
+    $("doneStars").classList.add("hidden");
+    $("newSticker").classList.add("hidden");
+    const onScreen = mode === "screen" && strokes.length > 0;
+    $("doneText").textContent = onScreen ? "Tryck på Få stjärnor så ser vi hur lik den blev!" : `Fota din teckning så får du stjärnor efter hur lik den är!`;
+    $("photoBtn").classList.toggle("hidden", onScreen);
+    $("photoBtn").childNodes[1].textContent = "Fota din teckning";
+    $("rateBtn").classList.toggle("hidden", !onScreen);
+    $("saveBtn").classList.toggle("hidden", !onScreen);
     $("doneSheet").classList.remove("hidden");
     confetti(); chime();
     say(PHRASES.done(animal));
   }
   $("redoBtn").onclick = () => { resetDone(animal); clearInk(); openPath(animal); };
   $("newBtn").onclick = () => { hush(); buildHome(); show("home"); };
+  const _buildHome = buildHome;
+  buildHome = function () { _buildHome(); buildMine(); };
   $("doneSheet").onclick = (e) => { if (e.target === $("doneSheet")) $("doneSheet").classList.add("hidden"); };
 
   function confetti() {

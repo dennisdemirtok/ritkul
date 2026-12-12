@@ -1,6 +1,7 @@
 // Spelar in alla repliker i appen med ElevenLabs och sparar dem som mp3 i audio/.
 // Kör:  ELEVENLABS_API_KEY=... node tools/make-voice.mjs [voice_id] [--check]
-// --check: lyssnar av varje fil med ElevenLabs tal-till-text och spelar in igen de som inte blev svenska.
+// Nya filer lyssnas av med ElevenLabs tal-till-text och spelas in igen om de inte blev svenska.
+// --check gör samma sak med alla gamla filer (tal-till-text kan felgissa korta rader, så använd sparsamt).
 // Nyckeln används bara här lokalt och sparas aldrig i repot.
 import fs from "node:fs";
 import path from "node:path";

@@ -34,6 +34,13 @@
       <h2 id="featHead" class="sec">Nytt att rita <span class="tag">NYTT</span></h2>
       <div id="featured" class="news"></div>
 
+      <section id="mineSec" class="hidden">
+        <h2 class="sec">Mina teckningar <span id="starTotal" class="star-total"></span></h2>
+        <div id="gallery" class="gallery"></div>
+        <h2 class="sec">Klistermärken <small id="stickerHint" class="sec-hint"></small></h2>
+        <div id="stickers" class="stickers"></div>
+      </section>
+
       <h2 class="sec">Alla motiv</h2>
       <div id="levels" class="levels" role="tablist" aria-label="Nivå"></div>
       <div id="chips" class="chips"></div>
@@ -56,9 +63,14 @@
       <div class="done-card">
         <img id="doneImg" alt="">
         <div class="done-info">
-          <h3>Snyggt ritat! <span class="badge"><i class="ic" data-ic="star-fill"></i></span></h3>
+          <h3 id="doneTitle">Snyggt ritat!</h3>
+          <div id="doneStars" class="stars hidden" aria-live="polite"></div>
           <p id="doneText">Du har ritat klart.</p>
+          <div id="newSticker" class="new-sticker hidden"></div>
           <div class="acts">
+            <label id="photoBtn" class="go photo"><i class="ic" data-ic="camera-fill"></i>Fota din teckning
+              <input id="photoInput" type="file" accept="image/*" capture="environment" hidden></label>
+            <button id="rateBtn" class="go photo hidden"><i class="ic" data-ic="star-fill"></i>Få stjärnor</button>
             <button id="saveBtn" class="soft"><i class="ic" data-ic="download-simple-fill"></i>Spara bild</button>
             <button id="redoBtn" class="soft"><i class="ic" data-ic="arrow-counter-clockwise-bold"></i>Rita igen</button>
             <button id="newBtn" class="go">Nytt motiv <i class="ic" data-ic="arrow-right-bold"></i></button>
@@ -93,6 +105,20 @@
       </div>
     </div>
   </section>
+
+  <div id="viewer" class="viewer hidden">
+    <div class="viewer-card">
+      <img id="viewerImg" alt="Min teckning">
+      <div class="viewer-info">
+        <div id="viewerStars" class="stars"></div>
+        <p id="viewerText"></p>
+        <div class="acts">
+          <button id="viewerDel" class="soft small"><i class="ic" data-ic="trash-fill"></i>Ta bort</button>
+          <button id="viewerClose" class="go">Stäng</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="lessons.js"></script>
   <script src="animals.js"></script>
