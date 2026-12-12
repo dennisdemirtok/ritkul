@@ -1,6 +1,6 @@
 // Animerade streck med three.js: en blyertspenna ritar det nya i varje steg,
 // i den ordning ett barn skulle rita det, så att rörelsen syns.
-// app.js anropar window.RitkulStroke.play(mask, w, color) med de pixlar som är nya i steget.
+// app.js anropar window.RitkulStroke.play(mask, w, bild) med de pixlar som är nya i steget och stegets bild.
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
 const PAD = 0.25;                 // canvasen är större än pappret så att pennan får plats
@@ -32,16 +32,16 @@ timeTex.magFilter = THREE.LinearFilter;
 timeTex.minFilter = THREE.LinearFilter;
 const strokeMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { tTime: { value: timeTex }, uProgress: { value: 0 }, uColor: { value: new THREE.Color(0xe12c2c) } },
+  uniforms: { tTime: { value: timeTex }, tImg: { value: null }, uProgress: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tTime; uniform float uProgress; uniform vec3 uColor; varying vec2 vUv;
+    uniform sampler2D tTime; uniform sampler2D tImg; uniform float uProgress; varying vec2 vUv;
     void main(){
       vec4 s = texture2D(tTime, vec2(vUv.x, 1.0 - vUv.y));
       float t = (s.r * 255.0 * 256.0 + s.g * 255.0) / 65535.0;
       if (s.a < 0.02 || t > uProgress) discard;
-      float fresh = 1.0 - smoothstep(0.0, 0.035, uProgress - t);       // det som nyss ritats lyser lite extra
-      gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.55, 0.35), fresh * 0.5), s.a);
+      // Själva blyertsstrecken från stegets bild, i full upplösning: skarpa och grå, aldrig färgade
+      gl_FragColor = vec4(texture2D(tImg, vUv).rgb, 1.0);
     }`,
 });
 const strokePlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), strokeMat);
@@ -132,7 +132,7 @@ function buildPath(mask, w, out) {
 }
 
 /* ---------- Uppspelning ---------- */
-let anim = null;
+let anim = null, imgTex = null;
 function resize() {
   const css = art.getBoundingClientRect().width || art.clientWidth;
   if (!css) return;
@@ -180,13 +180,21 @@ function frame(now) {
 
 window.RitkulStroke = {
   // mask: Uint8Array(w*w) med täckning 0..255 för det nya i steget
-  play(mask, w, rgb) {
+  play(mask, w, img) {
     if (w !== W) return Promise.resolve(false);
     resize();
     const res = buildPath(mask, w, timeData);
     if (!res) { this.stop(); return Promise.resolve(false); }
     timeTex.needsUpdate = true;
-    if (rgb) strokeMat.uniforms.uColor.value.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    if (!img) return Promise.resolve(false);
+    if (!imgTex || imgTex.image !== img) {
+      if (imgTex) imgTex.dispose();
+      imgTex = new THREE.Texture(img);
+      imgTex.colorSpace = THREE.NoColorSpace;   // gråtonerna ska komma ut exakt som i bilden
+      imgTex.anisotropy = 4;
+      imgTex.needsUpdate = true;
+      strokeMat.uniforms.tImg.value = imgTex;
+    }
     // längre streck får ta lite längre tid, men aldrig för länge för ett barn
     const dur = Math.min(6500, Math.max(1400, res.length * 3.2));
     canvas.classList.add("on");

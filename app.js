@@ -5,7 +5,6 @@
   function icons(root) {
     (root || document).querySelectorAll(".ic[data-ic]").forEach(i => i.style.setProperty("--src", `url("icons/${i.dataset.ic}.svg")`));
   }
-  const ACCENT = [225, 44, 44];
 
   let mode = localStorage.getItem("ritkul-mode") || "paper";   // paper | screen
   let soundOn = localStorage.getItem("ritkul-sound") !== "off";
@@ -284,7 +283,6 @@
     tip.classList.remove("in"); void tip.offsetWidth; tip.classList.add("in");
   }
 
-  let glowTimer = 0;
   async function renderImage(src, prevSrc) {
     const token = ++renderImage.n;
     const [cur, prev] = await Promise.all([loaded(src), prevSrc ? loaded(prevSrc) : null]);
@@ -302,7 +300,7 @@
   }
   renderImage.n = 0;
 
-  // Färga det som är nytt i det här steget, så barnet ser vad som ska ritas.
+  // Hitta det som är nytt i det här steget och låt pennan rita fram det i blyerts (stroke-anim.js).
   function highlightNew(cur, prev) {
     const w = 400;
     const c = document.createElement("canvas"); c.width = w; c.height = w;
@@ -311,31 +309,23 @@
     const a = x.getImageData(0, 0, w, w);
     x.fillStyle = "#fff"; x.fillRect(0, 0, w, w); if (prev) x.drawImage(prev, 0, 0, w, w);
     const b = x.getImageData(0, 0, w, w);
-    const out = x.createImageData(w, w);
-    const mask = new Uint8Array(w * w);
+    const raw = new Uint8Array(w * w);
     const lum = (d, i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     for (let i = 0; i < a.data.length; i += 4) {
       const diff = lum(b.data, i) - lum(a.data, i);   // positivt = mörkare nu
-      if (diff > 28) {
-        out.data[i] = ACCENT[0]; out.data[i + 1] = ACCENT[1]; out.data[i + 2] = ACCENT[2];
-        out.data[i + 3] = mask[i >> 2] = Math.min(255, diff * 2.4);
-      }
+      if (diff > 14) raw[i >> 2] = Math.min(255, diff * 3);
     }
-    x.putImageData(out, 0, 0);
-    actxGlow.clearRect(0, 0, size, size);
-    actxGlow.imageSmoothingQuality = "high";
-    actxGlow.drawImage(c, 0, 0, size, size);
-    glow.classList.remove("shown");
-    void glow.offsetWidth;
-    // Med three.js ritar en penna fram det nya i ritordning (stroke-anim.js); annars blinkar det nya.
+    // Växa masken en pixel, så att även strecks mjuka kanter följer med pennan
+    const mask = new Uint8Array(w * w);
+    for (let y = 1; y < w - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
+      let m = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m = Math.max(m, raw[(y + dy) * w + xx + dx]);
+      mask[y * w + xx] = m;
+    }
     if (window.RitkulStroke) {
       const token = renderImage.n;
-      window.RitkulStroke.play(mask, w, ACCENT).then(ok => {
-        if (token !== renderImage.n) return;
-        renderImage.showCur();
-        glow.classList.add(ok ? "shown" : "pulse");
-      });
-    } else glow.classList.add("pulse");
+      window.RitkulStroke.play(mask, w, cur).then(() => { if (token === renderImage.n) renderImage.showCur(); });
+    } else renderImage.showCur();
   }
 
   function renderStep(chapterSay) {
