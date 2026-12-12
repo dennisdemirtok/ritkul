@@ -197,7 +197,7 @@ window.RitkulStroke = {
     }
     // längre streck får ta lite längre tid, men aldrig för länge för ett barn
     const slow = opts.slow || 1;   // Lätt-nivån ritar långsammare
-    const dur = Math.min(6500 * slow, Math.max(1400 * slow, res.length * 3.2 * slow));
+    const dur = Math.min(slow > 1 ? 8000 : 6000, Math.max(1400 * slow, res.length * 2.6 * slow));
     canvas.classList.add("on");
     return new Promise(resolve => {
       const prev = anim; anim = { start: performance.now(), dur, path: res.path, done: () => resolve(true) };

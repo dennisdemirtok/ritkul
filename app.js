@@ -344,7 +344,7 @@
       const token = renderImage.n;
       // På Lätt ritar pennan långsammare och visar varje steg två gånger
       const easy = animal && animal.level === "latt";
-      const opts = { slow: calm() ? 2 : 1 };
+      const opts = { slow: calm() ? 1.6 : 1 };
       window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
         if (token !== renderImage.n) return;
         renderImage.showCur();
