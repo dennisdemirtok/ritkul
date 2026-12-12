@@ -241,9 +241,51 @@ const IMAGE_LESSONS = [
       [S, "Skugga lätt runt kanterna", "light soft shading"],
       [S, "Gör kakan mörkare och låt glasyren vara vit", "final"],
     ]),
+  // ---- Lätta motiv för nybörjare: få steg, enkla former ----
+  L("snogubbe", "Snögubbe", "snögubben", "En glad snögubbe med hatt och halsduk.",
+    "a cute simple snowman: a big round bottom snowball, a smaller middle snowball, a small round head, a little top hat, two dot eyes, a carrot nose, a smile, a scarf, two stick arms and three buttons",
+    [
+      [O, "Rita en stor cirkel längst ner", "the big bottom snowball"],
+      [O, "Rita en mindre cirkel ovanpå", "the middle snowball"],
+      [O, "Rita ett litet runt huvud högst upp", "the small round head"],
+      [D, "Rita en hatt och en halsduk", "the top hat and the scarf"],
+      [D, "Rita ögon, morotsnäsa, mun, armar och knappar", "the dot eyes, the carrot nose, the smile, the stick arms and the three buttons"],
+      [S, "Skugga lätt. Nu är snögubben klar!", "final"],
+    ]),
+  L("uggla", "Uggla", "ugglan", "En gullig uggla med stora ögon.",
+    "a cute simple owl sitting on a short branch, facing the viewer: egg-shaped body, two big round eyes, a small beak, two little ear tufts, a wing on each side, little feet on the branch",
+    [
+      [O, "Rita en stor äggform för kroppen", "the egg-shaped body outline"],
+      [O, "Rita två stora runda ögon", "the two big round eyes"],
+      [D, "Lägg till näbben och två små tofsar", "the small beak and the two ear tufts"],
+      [D, "Rita en vinge på varje sida", "the two wings"],
+      [D, "Rita fötterna och grenen", "the little feet and the branch"],
+      [S, "Skugga lätt. Nu är ugglan klar!", "final"],
+    ]),
+  L("snigel", "Snigel", "snigeln", "En glad snigel med snäcka.",
+    "a cute simple happy snail in side view facing left: a big spiral shell, a long soft body under the shell, two antennae with round tips, a round eye and a smile, a small flower next to it",
+    [
+      [O, "Rita en stor spiral för snäckan", "the big spiral shell"],
+      [O, "Rita kroppen under snäckan", "the long soft body under the shell"],
+      [D, "Lägg till två antenner", "the two antennae with round tips"],
+      [D, "Rita ögat och ett leende", "the eye and the smile"],
+      [D, "Rita en liten blomma bredvid", "the small flower"],
+      [S, "Skugga lätt. Nu är snigeln klar!", "final"],
+    ]),
+  L("igelkott", "Igelkott", "igelkotten", "En liten igelkott med taggar.",
+    "a cute simple little hedgehog in side view facing left: a round body, a pointy snout with a little black nose, a round eye, a fan of simple spikes on its back, two little feet, a small apple next to it",
+    [
+      [O, "Rita en rund kropp", "the round body outline"],
+      [O, "Lägg till en spetsig nos", "the pointy snout with the little nose"],
+      [D, "Rita ögat och ett litet öra", "the eye and the small ear"],
+      [D, "Rita taggar på ryggen", "the spikes on the back"],
+      [D, "Rita fötterna och ett äpple", "the little feet and the apple"],
+      [S, "Skugga lätt. Nu är igelkotten klar!", "final"],
+    ]),
 ];
 // Nivåer. Lätta versioner återanvänder bilderna men hoppar över steg: [steg-nummer, kapitel, vad rösten säger].
-const LEVEL = { panda: "svar", tomte: "svar", nisse: "svar" };
+const LEVEL = { panda: "svar", tomte: "svar", nisse: "svar",
+  snogubbe: "latt", uggla: "latt", snigel: "latt", igelkott: "latt" };
 IMAGE_LESSONS.forEach(l => { l.level = LEVEL[l.id] || "mellan"; });
 const EASY = {
   fisk: [[2, O, "Rita en stor oval och en stjärt"], [4, O, "Rita en fena uppe och en under"],
