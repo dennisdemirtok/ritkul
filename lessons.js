@@ -438,6 +438,30 @@ const IMAGE_LESSONS = [
       [D, "Rita ett leende", "the smile"],
       [D, "Rita rutor på skalet", "the big shapes on the shell"],
     ]),
+  // ---- Färgglatt motiv: färgen räknas med i poängen ----
+  L("papegoja", "Papegoja", "papegojan", "En färgglad papegoja på en gren.",
+    "a cute cartoon parrot in side view on a branch with three leaves, bold clean black outlines, flat colours: red body and head, yellow face patch, blue wing, green tail, orange beak and feet, brown branch, green leaves",
+    [
+      [O, "Rita fågelns kropp och huvud som en stor droppe", "part"],
+      [O, "Rita en rund fläck runt ögat", "part"],
+      [O, "Rita ögat", "part"],
+      [O, "Rita en stor böjd näbb", "part"],
+      [O, "Rita en stor vinge", "part"],
+      [D, "Rita fjädrar på vingen", "part"],
+      [D, "Rita de långa stjärtfjädrarna", "part"],
+      [D, "Rita fötterna", "part"],
+      [D, "Rita grenen", "part"],
+      [D, "Rita ett blad", "part"],
+      [D, "Rita ett blad till", "part"],
+      [D, "Rita det sista bladet", "part"],
+      [F, "Måla kroppen och huvudet röda", "part"],
+      [F, "Måla fläcken runt ögat gul", "part"],
+      [F, "Måla vingarna blå", "part"],
+      [F, "Måla stjärten grön", "part"],
+      [F, "Måla näbben och fötterna orange", "part"],
+      [F, "Måla grenen brun", "part"],
+      [F, "Måla bladen gröna", "final"],
+    ], { colorful: true }),
 ];
 // Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först ett lätt lager, sedan resten.
 // Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.

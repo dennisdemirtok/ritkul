@@ -53,7 +53,7 @@ const META = {
   tomte: ["jul", 1], nisse: ["jul", 1], julgran: ["jul", 1], pepparkaksgubbe: ["jul", 1],
   snogubbe: ["jul", 1], uggla: ["luft", 1], snigel: ["vilda", 1], igelkott: ["vilda", 1],
   "katt-enkel": ["husdjur"], "hund-enkel": ["husdjur"], "kanin-enkel": ["husdjur"], "fagel-enkel": ["luft"],
-  "fjaril-enkel": ["luft"], "skoldpadda-enkel": ["vatten"],
+  "fjaril-enkel": ["luft"], "skoldpadda-enkel": ["vatten"], papegoja: ["luft", 1],
 };
 ANIMALS.forEach(a => { const m = META[a.base || a.id] || ["vilda"]; a.category = m[0]; a.isNew = !a.base && !!m[1]; });
 
