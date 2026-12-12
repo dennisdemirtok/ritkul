@@ -332,3 +332,4 @@ img.thumb { object-fit: contain; background: #fff; }
   color: var(--paper); border: 2px solid rgba(250, 245, 234, .5); border-radius: 999px; padding: 5px 11px;
 }
 .tempo .ic { font-size: 16px; }
+.tip .go.waiting { opacity: .45; box-shadow: none; transform: var(--press); }

@@ -344,7 +344,7 @@
       const token = renderImage.n;
       // På Lätt ritar pennan långsammare och visar varje steg två gånger
       const easy = animal && animal.level === "latt";
-      const opts = { slow: calm() ? 1.8 : 1 };
+      const opts = { slow: calm() ? 2 : 1 };
       window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
         if (token !== renderImage.n) return;
         renderImage.showCur();
@@ -374,6 +374,7 @@
   }
 
   $("nextBtn").onclick = () => {
+    if ($("nextBtn").classList.contains("waiting")) return;   // låt pennan rita klart först
     pop();
     if (step < 0) { const i = chapters.findIndex(c => doneSteps(animal) <= c.to); startChapter(i < 0 ? 0 : i); return; }
     setDone(animal, step + 1);
@@ -390,14 +391,15 @@
   };
   function syncPlay() {
     const S = window.RitkulStroke, drawing = S && S.playing && !S.paused;
+    $("nextBtn").classList.toggle("waiting", !!(S && S.playing));
     const want = drawing ? "pause-fill" : "play-fill";
     const b = $("playBtn");
     if (b.dataset.ic !== want) { b.dataset.ic = want; b.innerHTML = icon(want); b.setAttribute("aria-label", drawing ? "Pausa pennan" : "Se pennan rita igen"); }
   }
   setInterval(() => { if ($("draw").classList.contains("active")) syncPlay(); }, 200);
 
-  // Tempo: Lugnt (långsam penna) eller Snabbt. Lätt-motiv börjar lugnt om man inte valt själv.
-  const calm = () => { const t = localStorage.getItem("ritkul-tempo"); return t ? t === "lugnt" : !!(animal && animal.level === "latt"); };
+  // Tempo: Lugnt (långsam penna, standard) eller Snabbt.
+  const calm = () => localStorage.getItem("ritkul-tempo") !== "snabbt";   // lugnt är standard
   function renderTempo() {
     const c = calm();
     $("tempoBtn").innerHTML = `${icon(c ? "hourglass-medium-fill" : "rabbit-fill")}<span>${c ? "Lugnt" : "Snabbt"}</span>`;
