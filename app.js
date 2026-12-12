@@ -11,6 +11,8 @@
   let animal = null, chapters = [], step = 0, chapterEnd = 0;
 
   /* ================= Sparad framgång ================= */
+  // Be webbläsaren att inte rensa sparade teckningar när utrymmet blir trångt.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // ritkul-progress: { motiv-id: antal klara steg }
   const progress = () => JSON.parse(localStorage.getItem("ritkul-progress") || "{}");
   const doneSteps = (a) => progress()[a.id] || 0;
@@ -266,7 +268,7 @@
     step = c.from;
     show("draw");
     sizeSheet();
-    if (mode === "screen" && step === 0) clearInk();
+    if (mode === "screen") loadInk();
     renderStep(CHAPTERS[c.name] && CHAPTERS[c.name].say);
   }
 
@@ -447,7 +449,17 @@
     color: localStorage.getItem("ritkul-pen-color") || PEN_COLORS[0],
     smooth: localStorage.getItem("ritkul-pen-smooth") !== "av",
   };
-  function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); }
+  function clearInk() { strokes = []; actxInk.clearRect(0, 0, ink.width, ink.height); saveInk(); }
+  // Pågående skärmteckning sparas per motiv, så den finns kvar om sidan laddas om.
+  const inkStore = () => { try { return JSON.parse(localStorage.getItem("ritkul-ink") || "{}"); } catch { return {}; } };
+  function saveInk() {
+    if (!animal) return;
+    const all = inkStore();
+    if (strokes.length) all[animal.id] = strokes.map(t => ({ w: t.w, c: t.c, p: t.p.map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]) }));
+    else delete all[animal.id];
+    try { localStorage.setItem("ritkul-ink", JSON.stringify(all)); } catch {}
+  }
+  function loadInk() { strokes = (animal && inkStore()[animal.id]) || []; redrawInk(); }
   function strokeWidth() { return Math.max(2, size / 260) * PEN_SIZES[pen.size]; }
   // Rita ett streck med mjuka kurvor genom mittpunkterna. black=true används när teckningen ska bedömas.
   function drawStroke(s, c = actxInk, sz = size, black = false) {
@@ -517,10 +529,10 @@
     evs.forEach(ev => cur.p.push(rel(ev)));
     redrawInk();
   });
-  const endStroke = () => { if (cur && pen.smooth) { cur.p = smoothPts(cur.p); redrawInk(); } cur = null; };
+  const endStroke = () => { if (!cur) return; if (pen.smooth) { cur.p = smoothPts(cur.p); redrawInk(); } cur = null; saveInk(); };
   ink.addEventListener("pointerup", endStroke);
   ink.addEventListener("pointercancel", endStroke);
-  $("undoBtn").onclick = () => { pop(); strokes.pop(); redrawInk(); };
+  $("undoBtn").onclick = () => { pop(); strokes.pop(); redrawInk(); saveInk(); };
 
 
   /* ================= Mina teckningar, stjärnor och klistermärken ================= */
