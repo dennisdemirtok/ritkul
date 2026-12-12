@@ -227,7 +227,7 @@ h2.sec .tag { transform: rotate(-3deg); }
   background: var(--paper); border: 3px solid var(--ink);
 }
 .tip {
-  position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 3; width: min(380px, calc(100% - 48px));
+  position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 3; width: min(450px, calc(100% - 48px));
   background: var(--ink); color: var(--paper); border-radius: 20px; padding: 18px 18px 16px;
   box-shadow: 6px 6px 0 var(--accent); display: flex; flex-direction: column; gap: 12px;
 }
@@ -240,7 +240,9 @@ h2.sec .tag { transform: rotate(-3deg); }
 .tip-dots i.on { background: var(--paper); }
 .tip-dots i.now { background: var(--accent); transform: scale(1.3); }
 .tip p { font-family: var(--font-display); font-size: 23px; line-height: 1.25; }
-.tip-acts { display: flex; gap: 10px; justify-content: flex-end; }
+.tip-acts { display: flex; gap: 10px; justify-content: flex-end; min-width: 0; }
+.tip-acts > * { flex-shrink: 0; }
+.tip-acts .go { flex: 1 1 auto; min-width: 0; justify-content: center; white-space: nowrap; }
 .tip .go { min-height: 58px; font-size: 21px; padding: 0 22px; box-shadow: 4px 4px 0 var(--paper); border-color: var(--paper); }
 .ghost.small { width: 58px; height: 58px; font-size: 24px; box-shadow: none; border-color: var(--paper); background: transparent; color: var(--paper); }
 .prog {
@@ -298,9 +300,12 @@ img.thumb { object-fit: contain; background: #fff; }
   .tip { left: 12px; right: 12px; width: auto; bottom: max(14px, env(safe-area-inset-bottom)); }
   .tip p { font-size: 21px; }
   .tip-acts .go { flex: 1; }
+  .tip-acts { gap: 8px; }
+  .tip .ghost.small { width: 48px; height: 48px; font-size: 21px; }
+  .tip .go { min-height: 50px; font-size: 18px; padding: 0 12px; gap: 6px; }
 }
 @media (orientation: landscape) and (min-width: 701px) {
-  .paper-sheet { right: 420px; left: 90px; }
+  .paper-sheet { right: 490px; left: 90px; }
 }
 @media (orientation: portrait) and (min-width: 701px) {
   .paper-sheet { bottom: 230px; top: 90px; }
@@ -385,7 +390,8 @@ img.thumb { object-fit: contain; background: #fff; }
 
 /* Pennval när man ritar på skärmen */
 .pen-bar {
-  position: absolute; left: 20px; top: 50%; transform: translateY(-50%); z-index: 5;
+  position: absolute; left: 20px; top: calc(max(20px, env(safe-area-inset-top)) + 80px); z-index: 5;
+  max-height: calc(100% - max(20px, env(safe-area-inset-top)) - 100px); overflow-y: auto; scrollbar-width: none;
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px;
   background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink);
 }
@@ -399,7 +405,17 @@ img.thumb { object-fit: contain; background: #fff; }
 .pen-smooth { display: flex; flex-direction: column; align-items: center; font-size: 11px; font-weight: 700; padding: 4px; border-radius: 10px; border: 2px solid var(--ink); background: var(--paper); opacity: .6; }
 .pen-smooth .ic { font-size: 20px; }
 .pen-smooth.on { background: var(--ink); color: var(--paper); opacity: 1; }
-@media (max-width: 700px) { .pen-bar { left: 8px; gap: 5px; padding: 8px 5px; } .pen-size { width: 32px; height: 32px; } .pen-color { width: 24px; height: 24px; } }
+.pen-bar > * { flex-shrink: 0; }
+@media (min-width: 701px) { #draw.screen-mode .paper-sheet { left: 120px; } }
+@media (max-height: 760px) and (min-width: 701px) { .pen-bar { gap: 5px; padding: 8px 6px; } .pen-size { width: 32px; height: 32px; } .pen-color { width: 26px; height: 26px; } }
+/* Mobil: pennlådan blir en rad under knapparna högst upp */
+@media (max-width: 700px) {
+  .pen-bar { left: 10px; right: 10px; top: calc(max(20px, env(safe-area-inset-top)) + 64px); max-height: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 6px 8px; }
+  .pen-sep { width: 3px; height: 26px; }
+  .pen-size { width: 32px; height: 32px; } .pen-color { width: 26px; height: 26px; }
+  .pen-smooth { flex-direction: row; gap: 4px; padding: 4px 8px; }
+  #draw.screen-mode .paper-sheet { top: 150px; }
+}
 .pen-clear { opacity: 1; }
 .pen-clear.arm { background: var(--accent, #e0342f); border-color: var(--accent, #e0342f); color: #fff; }
 .pen-clear.arm span::after { content: "?"; }

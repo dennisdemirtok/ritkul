@@ -252,7 +252,8 @@
     pop();
     step = -1; chapterEnd = -1;
     show("draw");
-    sizeSheet();
+    $("draw").classList.toggle("screen-mode", mode === "screen"); $("penBar").classList.add("hidden");
+    size = 0; sizeSheet();
     setTip("Så här blir det", `Så här blir ${animal.def}! Vi ritar det steg för steg.`, "Börja");
     $("stepCount").textContent = `${animal.steps.length} steg`;
     $("prevBtn").classList.add("hidden");
@@ -267,7 +268,8 @@
     chapterEnd = c.to;
     step = c.from;
     show("draw");
-    sizeSheet();
+    $("draw").classList.toggle("screen-mode", mode === "screen");
+    size = 0; sizeSheet();
     if (mode === "screen") loadInk();
     renderStep(CHAPTERS[c.name] && CHAPTERS[c.name].say);
   }
@@ -649,8 +651,9 @@
     pop(); hush();
     colorMode = true;
     $("doneSheet").classList.add("hidden");
-    show("draw"); sizeSheet();
+    show("draw");
     $("draw").classList.add("color-mode", "screen-mode");
+    size = 0; sizeSheet();
     actxArt.fillStyle = "#fff"; actxArt.fillRect(0, 0, size, size); actxGlow.clearRect(0, 0, size, size);
     if (window.RitkulStroke) RitkulStroke.stop();
     setTip("Färg", "Färglägg din teckning!", "Klar!");
