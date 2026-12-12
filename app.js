@@ -8,7 +8,7 @@
 
   const paper = $("paper");
   const L = {
-    fill: $("fillLayer"), brush: $("brushLayer"), shade: $("shadeLayer"),
+    img: $("imgLayer"), fill: $("fillLayer"), brush: $("brushLayer"), shade: $("shadeLayer"),
     line: $("lineLayer"), glint: $("glintLayer"), guide: $("guideLayer"), ink: $("inkLayer"),
   };
 
@@ -37,6 +37,7 @@
   const viewCache = {};
   function viewFor(a) {
     if (viewCache[a.id]) return viewCache[a.id];
+    if (a.steps.some(st => st.img)) return (viewCache[a.id] = [0, 0, 500, 500]);
     const tmp = el("svg", { width: 0, height: 0, style: "position:absolute" }, document.body);
     const g = el("g", {}, tmp);
     a.steps.forEach(st => (st.d ? [st.d] : st.dots || st.tone || st.glints || (st.color && st.color.map(c => c.d)) || st.shade.map(s => s.d)).forEach(d => el("path", { d }, g)));
@@ -52,6 +53,11 @@
   // Skapar elementen för ett steg i angivna lager. Returnerar dem.
   function drawStep(st, layers, svgRoot, extraClass) {
     const out = [];
+    if (st.img) {
+      const im = el("image", { href: st.img, x: 0, y: 0, width: 500, height: 500, class: "step-img", preserveAspectRatio: "xMidYMid meet" }, layers.img || layers.shade);
+      im.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", st.img);
+      out.push(im);
+    }
     if (st.d) {
       const w = st.fur ? 1.1 : st.thin ? 1.7 : 3.2;
       const p = el("path", {
@@ -104,8 +110,10 @@
     const v = viewFor(a);
     svg.setAttribute("viewBox", v.join(" "));
     el("rect", { x: -500, y: -500, width: 1500, height: 1500, fill: "#fffdf9" }, svg);
-    const shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg), glint = el("g", {}, svg);
-    a.steps.forEach(st => drawStep(st, { shade, line, glint }, svg));
+    const img = el("g", {}, svg), shade = el("g", {}, svg), line = el("g", { filter: "url(#pencil)" }, svg), glint = el("g", {}, svg);
+    const last = a.steps.filter(st => st.img).pop();
+    if (last) drawStep(last, { img }, svg);
+    a.steps.forEach(st => { if (!st.img) drawStep(st, { shade, line, glint }, svg); });
   }
 
   /* ================= Ljud & tal ================= */
@@ -273,7 +281,7 @@
       } else {
         e.style.opacity = 0;
         e.getBoundingClientRect();
-        e.style.transition = "opacity 1.2s ease";
+        e.style.transition = e.tagName === "image" ? "opacity 1.6s ease" : "opacity 1.2s ease";
         e.style.opacity = (e.tagName === "g" && !e.classList.contains("tone")) ? 0.5 : 1;
       }
     });
@@ -299,6 +307,13 @@
 
   function startTracing(st) {
     const v = viewFor(animal);
+    if (st.img) {
+      const g = drawStep(st, { img: L.guide }, paper)[0];
+      g.setAttribute("opacity", 0.38);
+      trace = { samples: [], covered: [], radius: 0, need: 2, kind: "free", step: st };
+      $("nextBtn").textContent = "Klar med steget";
+      return;
+    }
     const radius = 24 * v[2] / 500 + 6;
     const samples = [];
     if (st.shade || st.tone || st.color) {
@@ -367,7 +382,7 @@
       if (dx * dx + dy * dy <= r2) trace.covered[i] = true;
     });
   }
-  const share = () => trace.covered.filter(Boolean).length / trace.covered.length;
+  const share = () => trace.covered.length ? trace.covered.filter(Boolean).length / trace.covered.length : 0;
 
   function completeTrace(st) {
     drawing = false;
@@ -458,7 +473,7 @@
     if (phase === "steps" && trace) {
       if (share() >= trace.need) completeTrace(trace.step);
       else {
-        if (share() > 0.25) { $("hint").textContent = PHRASES.almost(); say(PHRASES.almost()); }
+        if (trace.kind !== "free" && share() > 0.25) { $("hint").textContent = PHRASES.almost(); say(PHRASES.almost()); }
         // starta om guidepricken
         const dot = L.guide.querySelector(".guide-dot"), path = L.guide.querySelector(".guide");
         if (dot && path) animateGuideDot(dot, path);
@@ -475,7 +490,7 @@
     animal.steps.forEach(st => drawStep(st, L, paper));
     $("stepCount").textContent = "Klar!";
     $("progressBar").style.width = "100%";
-    $("colorBtn").classList.toggle("hidden", false);
+    $("colorBtn").classList.toggle("hidden", !(animal.fills && animal.fills.length));
     setDock("done");
     giveStar(animal.id);
     confetti();
