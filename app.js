@@ -309,6 +309,7 @@
     const animate = window.RitkulStroke && prevSrc !== undefined && step >= 0;
     drawArt(animate ? prev : cur);
     renderImage.showCur = () => { if (token === renderImage.n) drawArt(cur); };
+    renderImage.showPrev = () => { if (token === renderImage.n) drawArt(prev); };
     art.classList.toggle("guide", mode === "screen" && step >= 0);
     actxGlow.clearRect(0, 0, size, size);
     glow.classList.remove("pulse", "shown");
@@ -341,7 +342,19 @@
     }
     if (window.RitkulStroke) {
       const token = renderImage.n;
-      window.RitkulStroke.play(mask, w, cur).then(() => { if (token === renderImage.n) renderImage.showCur(); });
+      // På Lätt ritar pennan långsammare och visar varje steg två gånger
+      const easy = animal && animal.level === "latt";
+      const opts = { slow: easy ? 1.7 : 1 };
+      window.RitkulStroke.play(mask, w, cur, opts).then(ok => {
+        if (token !== renderImage.n) return;
+        renderImage.showCur();
+        if (!ok || !easy) return;
+        setTimeout(() => {
+          if (token !== renderImage.n) return;
+          renderImage.showPrev();
+          window.RitkulStroke.play(mask, w, cur, opts).then(() => { if (token === renderImage.n) renderImage.showCur(); });
+        }, 700);
+      });
     } else renderImage.showCur();
   }
 

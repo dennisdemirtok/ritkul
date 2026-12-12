@@ -180,7 +180,7 @@ function frame(now) {
 
 window.RitkulStroke = {
   // mask: Uint8Array(w*w) med täckning 0..255 för det nya i steget
-  play(mask, w, img) {
+  play(mask, w, img, opts = {}) {
     if (w !== W) return Promise.resolve(false);
     resize();
     const res = buildPath(mask, w, timeData);
@@ -196,7 +196,8 @@ window.RitkulStroke = {
       strokeMat.uniforms.tImg.value = imgTex;
     }
     // längre streck får ta lite längre tid, men aldrig för länge för ett barn
-    const dur = Math.min(6500, Math.max(1400, res.length * 3.2));
+    const slow = opts.slow || 1;   // Lätt-nivån ritar långsammare
+    const dur = Math.min(6500 * slow, Math.max(1400 * slow, res.length * 3.2 * slow));
     canvas.classList.add("on");
     return new Promise(resolve => {
       const prev = anim; anim = { start: performance.now(), dur, path: res.path, done: () => resolve(true) };

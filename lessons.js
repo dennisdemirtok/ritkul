@@ -283,6 +283,20 @@ const IMAGE_LESSONS = [
       [S, "Skugga lätt. Nu är igelkotten klar!", "final"],
     ]),
 ];
+// Skuggningen delas i två steg, så att det inte blir för mycket på en gång: först den övre delen, sedan resten.
+// Mellanbilderna heter lessons/<id>/<n>a.jpg och görs med tools/split-shading.py.
+const SPLIT_SHADING = ["fisk", "katt", "hund", "fagel", "skoldpadda", "fjaril", "elefant", "kanin", "panda", "nyckelpiga", "tomte", "nisse", "julgran", "pepparkaksgubbe"];
+IMAGE_LESSONS.forEach(l => {
+  if (!SPLIT_SHADING.includes(l.id)) return;
+  let first = true;
+  l.steps = l.steps.flatMap((st, i) => {
+    if (st.ch !== S || i === 0) return [st];
+    const half = { ch: S, say: first ? "Skugga den övre delen först" : "Gör den övre delen mörkare först", img: st.img.replace(".jpg", "a.jpg") };
+    first = false;
+    return [half, st];
+  });
+});
+
 // Nivåer. Lätta versioner återanvänder bilderna men hoppar över steg: [steg-nummer, kapitel, vad rösten säger].
 const LEVEL = { panda: "svar", tomte: "svar", nisse: "svar",
   snogubbe: "latt", uggla: "latt", snigel: "latt", igelkott: "latt" };
